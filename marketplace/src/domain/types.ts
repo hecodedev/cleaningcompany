@@ -47,6 +47,8 @@ export interface Neighborhood {
 export interface Photo {
   url: string;
   alt: string;
+  /** Caminho no armazenamento, presente apenas no modo real. */
+  path?: string;
 }
 
 export type BillingModel = "diaria" | "hora" | "servico";
@@ -55,6 +57,7 @@ export interface ReferencePrice {
   label: string;
   amount: Cents;
   model: BillingModel;
+  currency?: string;
 }
 
 export type AvailabilityStatus = "disponivel" | "agenda_parcial" | "indisponivel";
@@ -104,7 +107,7 @@ export interface ProfessionalProfile extends ProfessionalSummary {
 }
 
 export type Budget =
-  | { type: "faixa"; min: Cents; max: Cents }
+  | { type: "faixa"; min: Cents; max: Cents; currency?: string }
   | { type: "orcamento" };
 
 export interface PublicLocation {
@@ -115,7 +118,7 @@ export interface PublicLocation {
   approx: Coordinates;
 }
 
-export type OpportunityStatus = "aberta" | "contratada" | "em_andamento" | "concluida";
+export type OpportunityStatus = "aberta" | "contratada" | "em_andamento" | "concluida" | "cancelada";
 
 export interface Opportunity {
   id: string;
@@ -134,6 +137,8 @@ export interface Opportunity {
   status: OpportunityStatus;
   /** Verdadeiro quando a oportunidade pertence ao usuário atual. */
   isMine: boolean;
+  /** Vagas já preenchidas (modo real). */
+  hiredCount?: number;
 }
 
 /** Dados privados de uma oportunidade, visíveis só ao dono e ao contratado. */
@@ -142,7 +147,7 @@ export interface PrivateOpportunityData {
   fullAddress: string;
 }
 
-export type ProposalStatus = "enviada" | "aceita" | "recusada";
+export type ProposalStatus = "enviada" | "aceita" | "recusada" | "retirada";
 
 export interface Proposal {
   id: string;
@@ -163,6 +168,8 @@ export interface Proposal {
   message: string;
   status: ProposalStatus;
   isMine: boolean;
+  currency?: string;
+  opportunityTitle?: string;
 }
 
 export interface NewOpportunityInput {
@@ -190,7 +197,7 @@ export interface NewProposalInput {
 
 export interface HiringProgress {
   acceptedProposalId: string;
-  status: Exclude<OpportunityStatus, "aberta">;
+  status: Exclude<OpportunityStatus, "aberta" | "cancelada">;
 }
 
 /** Ações do usuário atual. */

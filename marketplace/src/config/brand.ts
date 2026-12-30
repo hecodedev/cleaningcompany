@@ -17,4 +17,7 @@ export const brand = {
   storageKey: "marketplace-servicos",
 } as const;
 
+/** Descrição usada no modo real, sem cidade fixa. */
+export const genericDescription = "Encontre profissionais autônomos e oportunidades de serviço perto de você.";
+
 export const cityLabel = `${brand.city} - ${brand.state}`;

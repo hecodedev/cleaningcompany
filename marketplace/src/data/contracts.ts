@@ -14,8 +14,7 @@ import type {
 
 /**
  * Leitura do catálogo, usada pelos Server Components.
- * Para ligar um backend real, crie outra implementação desta interface
- * e troque a instância em src/data/index.ts.
+ * Há duas implementações (demonstração e Supabase), escolhidas em src/data/index.ts.
  */
 export interface CatalogRepository {
   listCategories(): Promise<Category[]>;
@@ -33,7 +32,7 @@ export interface CatalogRepository {
 
 /**
  * Escrita e dados do usuário, usados pelos Client Components.
- * Uma implementação real chamaria Server Actions ou uma API.
+ * No modo real, as ações chamam Server Actions (src/data/client.ts).
  */
 export interface ActivityRepository {
   load(): Promise<ActivityState>;

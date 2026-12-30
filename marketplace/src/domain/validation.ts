@@ -3,8 +3,8 @@ import { addDays, parseMoney } from "./format";
 import type { IsoDate, NewOpportunityInput, NewProposalInput, Photo } from "./types";
 
 /**
- * Regras de validação compartilhadas. Hoje rodam no navegador; com o backend
- * real, os mesmos esquemas serão aplicados no servidor.
+ * Regras de validação compartilhadas. Rodam no navegador e nas Server Actions.
+ * No modo real, o banco de dados também aplica estas regras.
  */
 
 export const MAX_PHOTOS = 5;
@@ -23,9 +23,9 @@ export type ValidationResult<T, F> =
   | { ok: true; data: T }
   | { ok: false; errors: FieldErrors<F> };
 
-const CONTACT_PATTERN = /(\(?\d{2}\)?[\s.-]?)?9?\d{4}[\s.-]?\d{4}|[\w.+-]+@[\w-]+\.[\w.]+/;
+export const CONTACT_PATTERN = /(\(?\d{2}\)?[\s.-]?)?9?\d{4}[\s.-]?\d{4}|[\w.+-]+@[\w-]+\.[\w.]+/;
 
-const publicText = (min: number, max: number, label: string) =>
+export const publicText = (min: number, max: number, label: string) =>
   z
     .string()
     .trim()
@@ -34,7 +34,7 @@ const publicText = (min: number, max: number, label: string) =>
     .max(max, `Use no máximo ${max} caracteres.`)
     .refine((v) => !CONTACT_PATTERN.test(v), "Não inclua telefone ou e-mail no texto.");
 
-const futureDate = (today: IsoDate, message: string) =>
+export const futureDate = (today: IsoDate, message: string) =>
   z
     .string()
     .min(1, message)
@@ -42,7 +42,7 @@ const futureDate = (today: IsoDate, message: string) =>
     .refine((v) => v >= today, "Escolha uma data a partir de hoje.")
     .refine((v) => v <= addDays(today, 365), "Escolha uma data dentro dos próximos 12 meses.");
 
-function moneyError(raw: string, emptyMessage: string): string | undefined {
+export function moneyError(raw: string, emptyMessage: string): string | undefined {
   if (!raw.trim()) return emptyMessage;
   const value = parseMoney(raw);
   if (value === null) return "Digite um valor válido, como 350 ou 1.200,00.";
@@ -51,7 +51,7 @@ function moneyError(raw: string, emptyMessage: string): string | undefined {
   return undefined;
 }
 
-function collect<F>(error: z.ZodError): FieldErrors<F> {
+export function collect<F>(error: z.ZodError): FieldErrors<F> {
   const errors: Record<string, string> = {};
   for (const issue of error.issues) {
     const key = String(issue.path[0]);
@@ -84,7 +84,7 @@ export function validateOpportunity(
     categoryId: z.string().min(1, "Escolha uma categoria."),
     title: publicText(8, 80, "o título do serviço"),
     description: publicText(30, 1000, "a descrição do serviço"),
-    photos: z.array(z.object({ url: z.string(), alt: z.string() })).max(MAX_PHOTOS, `Envie até ${MAX_PHOTOS} fotos.`),
+    photos: z.array(z.object({ url: z.string(), alt: z.string(), path: z.string().optional() })).max(MAX_PHOTOS, `Envie até ${MAX_PHOTOS} fotos.`),
     neighborhoodId: z.string().min(1, "Escolha o bairro."),
     fullAddress: z.string().trim().max(160, "Use no máximo 160 caracteres."),
     startDate: futureDate(today, "Informe a data desejada para início."),

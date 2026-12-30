@@ -12,6 +12,8 @@ export function normalize(text: string): string {
 
 /* ---------- Oportunidades ---------- */
 
+export const NEARBY_RADIUS_KM = 6;
+
 export const distanceOptions = [3, 5, 10, 15] as const;
 
 export const budgetOptions = [

@@ -9,11 +9,11 @@ import type {
   ReferencePrice,
 } from "./types";
 
-export function formatMoney(cents: Cents): string {
+export function formatMoney(cents: Cents, currency: string = brand.currency): string {
   const hasCents = cents % 100 !== 0;
   return new Intl.NumberFormat(brand.locale, {
     style: "currency",
-    currency: brand.currency,
+    currency,
     minimumFractionDigits: hasCents ? 2 : 0,
     maximumFractionDigits: 2,
   }).format(cents / 100);
@@ -21,8 +21,8 @@ export function formatMoney(cents: Cents): string {
 
 export function formatBudget(budget: Budget): string {
   if (budget.type === "orcamento") return "A combinar";
-  if (budget.min === budget.max) return formatMoney(budget.min);
-  return `${formatMoney(budget.min)} – ${formatMoney(budget.max)}`;
+  if (budget.min === budget.max) return formatMoney(budget.min, budget.currency);
+  return `${formatMoney(budget.min, budget.currency)} – ${formatMoney(budget.max, budget.currency)}`;
 }
 
 export const billingLabels: Record<BillingModel, string> = {
@@ -32,7 +32,7 @@ export const billingLabels: Record<BillingModel, string> = {
 };
 
 export function formatPrice(price: ReferencePrice): string {
-  return `${formatMoney(price.amount)}/${billingLabels[price.model]}`;
+  return `${formatMoney(price.amount, price.currency)}/${billingLabels[price.model]}`;
 }
 
 export function formatRating(rating: number): string {
@@ -52,9 +52,9 @@ export function plural(n: number, one: string, many: string): string {
 }
 
 /** Data de hoje no fuso da cidade atendida. */
-export function todayIso(now: Date = new Date()): IsoDate {
+export function todayIso(now: Date = new Date(), timeZone: string = brand.timeZone): IsoDate {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: brand.timeZone,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -110,6 +110,7 @@ export const statusLabels: Record<OpportunityStatus, string> = {
   contratada: "Profissional contratado",
   em_andamento: "Em andamento",
   concluida: "Concluído",
+  cancelada: "Cancelado",
 };
 
 /** Converte texto digitado ("1.250,50", "300") em centavos. */
