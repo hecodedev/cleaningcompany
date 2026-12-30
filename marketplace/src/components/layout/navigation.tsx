@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, Map, MapPin, Plus, Users } from "lucide-react";
-import { cityLabel } from "@/config/brand";
+import { House, LogIn, Map, MapPin, Plus, UserRound, Users } from "lucide-react";
+import { useSession } from "@/components/providers";
 import { ButtonLink } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/primitives";
 import { Logo } from "./logo";
 
 const items = [
@@ -18,6 +19,7 @@ const isActive = (path: string, href: string) => (href === "/" ? path === "/" : 
 
 export function Header() {
   const path = usePathname();
+  const { live, cityLabel, user } = useSession();
   return (
     <header className="z-40 border-b border-line/70 bg-white/90 backdrop-blur md:sticky md:top-0">
       <div className="container-page flex h-16 items-center justify-between gap-4 md:h-18">
@@ -38,10 +40,20 @@ export function Header() {
           })}
         </nav>
         <div className="flex items-center gap-4">
-          <span className="hidden items-center gap-1.5 text-sm font-medium text-muted min-[400px]:flex md:hidden lg:flex">
+          {cityLabel && <span className={`hidden items-center gap-1.5 text-sm font-medium text-muted ${live ? "xl:flex" : "min-[400px]:flex md:hidden lg:flex"}`}>
             <MapPin className="size-4 text-brand-600" aria-hidden />
             {cityLabel}
-          </span>
+          </span>}
+          {live && (user ? (
+            <Link href="/conta" aria-label="Minha conta" className="order-last flex items-center gap-2 rounded-full text-sm font-semibold hover:text-brand-700">
+              <Avatar name={user.name} src={user.avatar} size={40} />
+              <span className="hidden max-w-28 truncate lg:block">{user.name.split(" ")[0]}</span>
+            </Link>
+          ) : (
+            <ButtonLink href="/entrar" variant="secondary" className="order-last">
+              <LogIn className="size-4" aria-hidden /> Entrar
+            </ButtonLink>
+          ))}
           <div className="hidden md:block">
             <ButtonLink href="/publicar">
               <Plus className="size-4" aria-hidden />
@@ -56,17 +68,19 @@ export function Header() {
 
 export function BottomNav() {
   const path = usePathname();
+  const { live } = useSession();
+  const links = live ? [...items, { href: "/conta", label: "Conta", icon: UserRound }] : items;
   return (
     <nav aria-label="Principal" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 md:hidden">
-      <ul className="mx-auto grid max-w-md grid-cols-4 rounded-3xl border border-line/60 bg-white/95 p-1.5 shadow-float backdrop-blur">
-        {items.map(({ href, label, icon: Icon }) => {
+      <ul className={`mx-auto grid max-w-md ${live ? "grid-cols-5" : "grid-cols-4"} rounded-3xl border border-line/60 bg-white/95 p-1.5 shadow-float backdrop-blur`}>
+        {links.map(({ href, label, icon: Icon }) => {
           const active = isActive(path, href);
           return (
             <li key={href}>
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.1rem] text-[11px] font-semibold transition ${active ? "bg-brand-50 text-brand-700" : "text-muted active:bg-canvas"}`}
+                className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.1rem] ${live ? "text-[10px] min-[380px]:text-[11px]" : "text-[11px]"} font-semibold transition ${active ? "bg-brand-50 text-brand-700" : "text-muted active:bg-canvas"}`}
               >
                 <Icon className="size-5" strokeWidth={active ? 2.4 : 2} aria-hidden />
                 {label}

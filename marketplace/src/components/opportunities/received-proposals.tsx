@@ -7,7 +7,13 @@ import { VerifiedIcon } from "@/components/professionals/professional-card";
 import { errorMessage, useActivity, useToast } from "@/components/providers";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Avatar, Badge, chipClass, EmptyState, Rating } from "@/components/ui/primitives";
+import { Field, fieldA11y, Input } from "@/components/ui/field";
+import { ReportButton } from "@/components/live/report-button";
+import { useAction } from "@/components/live/use-action";
+import { unwrap } from "@/data/client";
+import { addressSchema } from "@/domain/backend";
+import { acceptProposalAction, rejectProposalAction } from "@/server/actions";
+import { Avatar, Badge, chipClass, EmptyState, Notice, Rating } from "@/components/ui/primitives";
 import { formatDate, formatMoney, plural, statusLabels } from "@/domain/format";
 import type { HiringProgress, OpportunityStatus, Proposal } from "@/domain/types";
 
@@ -64,18 +70,45 @@ export function HiringTracker({ opportunityId, status }: { opportunityId: string
   );
 }
 
-export function ReceivedProposals({ opportunityId, proposals }: { opportunityId: string; proposals: Proposal[] }) {
+/** Dados do modo real. Sem eles, o componente segue o comportamento da demonstração. */
+export interface LiveProposals { openSlots: number; hasAddress: boolean }
+
+export function ReceivedProposals({ opportunityId, proposals, live }: { opportunityId: string; proposals: Proposal[]; live?: LiveProposals }) {
   const { run } = useActivity();
   const notify = useToast();
   const [sort, setSort] = useState<keyof typeof sorters>("preco");
   const [confirming, setConfirming] = useState<Proposal | null>(null);
+  const [rejecting, setRejecting] = useState<Proposal | null>(null);
+  const [address, setAddress] = useState("");
+  const [addressError, setAddressError] = useState<string>();
+  const action = useAction();
 
-  const decided = proposals.some((p) => p.status === "aceita");
-  const cheapest = Math.min(...proposals.map((p) => p.price));
+  const decided = live ? live.openSlots <= 0 : proposals.some((p) => p.status === "aceita");
+  const comparable = live ? proposals.filter((p) => p.status === "enviada") : proposals;
+  const cheapest = Math.min(...comparable.map((p) => p.price));
+  const priciest = Math.max(...comparable.map((p) => p.price));
+  const needsAddress = live && !live.hasAddress;
+
+  async function reject() {
+    if (!rejecting) return;
+    await action.run(() => unwrap(rejectProposalAction(rejecting.id)), { success: "Proposta recusada." });
+    setRejecting(null);
+  }
   const sorted = [...proposals].sort((a, b) => Number(b.status === "aceita") - Number(a.status === "aceita") || sorters[sort].fn(a, b));
 
   async function accept() {
     if (!confirming) return;
+    if (live) {
+      const parsed = addressSchema.safeParse(address);
+      setAddressError(needsAddress && !parsed.success ? parsed.error.issues[0].message : undefined);
+      if (needsAddress && !parsed.success) return;
+      const ok = await action.run(
+        () => unwrap(acceptProposalAction(confirming.id, confirming.price, needsAddress ? address : undefined)),
+        { success: `Proposta de ${confirming.professional.name} aceita. Contratação criada.`, inline: true },
+      );
+      if (ok) setConfirming(null);
+      return;
+    }
     try {
       await run((r) => r.acceptProposal(opportunityId, confirming.id));
       notify(`Proposta de ${confirming.professional.name} aceita (demonstração).`);
@@ -97,6 +130,12 @@ export function ReceivedProposals({ opportunityId, proposals }: { opportunityId:
         />
       ) : (
         <>
+          {live && !decided && (
+            <p className="-mt-2 mb-3 text-sm text-muted">
+              {plural(live.openSlots, "vaga disponível", "vagas disponíveis")}
+              {comparable.length > 1 && ` · preços de ${formatMoney(cheapest, proposals[0].currency)} a ${formatMoney(priciest, proposals[0].currency)}`}
+            </p>
+          )}
           {!decided && (
             <div role="group" aria-label="Ordenar propostas" className="no-scrollbar -mx-5 mb-4 flex gap-2 overflow-x-auto px-5 py-1 md:mx-0 md:px-0">
               {(Object.keys(sorters) as (keyof typeof sorters)[]).map((k) => (
@@ -124,10 +163,10 @@ export function ReceivedProposals({ opportunityId, proposals }: { opportunityId:
                     </div>
                   </div>
                   <div className="sm:text-right">
-                    <p className="text-xl font-extrabold">{formatMoney(p.price)}</p>
+                    <p className="text-xl font-extrabold">{formatMoney(p.price, p.currency)}</p>
                     {p.status === "aceita" ? <Badge tone="success" icon={Check}>Aceita</Badge>
                       : p.status === "recusada" ? <Badge>Não selecionada</Badge>
-                      : p.price === cheapest && proposals.length > 1 && <Badge tone="brand">Menor preço</Badge>}
+                      : p.price === cheapest && comparable.length > 1 && <Badge tone="brand">Menor preço</Badge>}
                   </div>
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-canvas p-3 text-sm">
@@ -137,8 +176,10 @@ export function ReceivedProposals({ opportunityId, proposals }: { opportunityId:
                 <p className="mt-3 text-sm leading-relaxed">{p.description}</p>
                 {p.message && <p className="mt-2 border-l-2 border-brand-200 pl-3 text-sm text-muted italic">“{p.message}”</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {!decided && <Button onClick={() => setConfirming(p)} aria-label={`Aceitar proposta de ${p.professional.name}`}>Aceitar proposta</Button>}
+                  {!decided && p.status === "enviada" && <Button onClick={() => { action.setError(null); setConfirming(p); }} aria-label={`Aceitar proposta de ${p.professional.name}`}>Aceitar proposta</Button>}
                   {p.professional.id && <ButtonLink variant="secondary" href={`/profissionais/${p.professional.id}`}>Ver perfil</ButtonLink>}
+                  {live && p.status === "enviada" && <Button variant="ghost" onClick={() => setRejecting(p)} aria-label={`Recusar proposta de ${p.professional.name}`}>Recusar</Button>}
+                  {live && <ReportButton target="proposal" targetId={p.id} className="ml-auto" />}
                 </div>
               </li>
             ))}
@@ -152,17 +193,41 @@ export function ReceivedProposals({ opportunityId, proposals }: { opportunityId:
         footer={
           <>
             <Button variant="secondary" className="flex-1" onClick={() => setConfirming(null)}>Cancelar</Button>
-            <Button className="flex-1" onClick={accept}>Confirmar</Button>
+            <Button className="flex-1" onClick={accept} disabled={action.busy}>{action.busy ? "Confirmando…" : "Confirmar"}</Button>
           </>
         }
       >
-        {confirming && (
+        {confirming && live && (
+          <div className="space-y-4">
+            {action.error && <Notice tone="danger">{action.error}</Notice>}
+            <p className="leading-relaxed text-muted">
+              Você vai contratar <strong className="text-ink">{confirming.professional.name}</strong> por{" "}
+              <strong className="text-ink">{formatMoney(confirming.price, confirming.currency)}</strong>. O endereço completo e o
+              telefone cadastrado ficarão visíveis para esse profissional durante o serviço.
+              {live.openSlots === 1 ? " As outras propostas pendentes serão recusadas." : ` Vagas restantes depois deste aceite: ${live.openSlots - 1}.`}
+            </p>
+            {needsAddress && (
+              <Field id="accept-address" label="Endereço completo" error={addressError} hint="Necessário para confirmar a contratação.">
+                <Input {...fieldA11y("accept-address", addressError, true)} maxLength={160} autoComplete="street-address"
+                  placeholder="Rua, número e complemento" value={address} onChange={(e) => setAddress(e.target.value)} />
+              </Field>
+            )}
+          </div>
+        )}
+        {confirming && !live && (
           <p className="leading-relaxed text-muted">
             Você vai contratar <strong className="text-ink">{confirming.professional.name}</strong> por{" "}
             <strong className="text-ink">{formatMoney(confirming.price)}</strong>. As outras propostas serão recusadas e o
             endereço completo ficará visível para esse profissional. Nesta demonstração, ninguém é notificado.
           </p>
         )}
+      </Dialog>
+      <Dialog open={rejecting !== null} onClose={() => setRejecting(null)} title="Recusar esta proposta?"
+        footer={<>
+          <Button variant="secondary" className="flex-1" onClick={() => setRejecting(null)}>Voltar</Button>
+          <Button variant="danger" className="flex-1" onClick={reject} disabled={action.busy}>{action.busy ? "Recusando…" : "Recusar"}</Button>
+        </>}>
+        <p className="text-muted">{rejecting?.professional.name} não poderá enviar outra proposta para esta oportunidade.</p>
       </Dialog>
     </section>
   );

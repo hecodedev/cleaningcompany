@@ -29,7 +29,10 @@ export default function LeafletMap({
 
   useEffect(() => {
     const { center: c, zoom: z, preview: isPreview } = initial.current;
-    const b = mapConfig.bounds;
+    const g = mapConfig.bounds;
+    const inside = c.lat > g.south && c.lat < g.north && c.lng > g.west && c.lng < g.east;
+    // Fora da região inicial, os limites acompanham a cidade vinda do banco.
+    const b = inside ? g : { south: c.lat - 0.3, north: c.lat + 0.3, west: c.lng - 0.35, east: c.lng + 0.35 };
     const instance = L.map(container.current!, {
       center: [c.lat, c.lng],
       zoom: z,

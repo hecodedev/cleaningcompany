@@ -8,6 +8,10 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { chipClass, EmptyState } from "@/components/ui/primitives";
 import { useUrlState } from "@/components/use-url-state";
+import { SearchError } from "@/components/live/search-error";
+import { useSearch } from "@/components/live/use-search";
+import { useSession } from "@/components/providers";
+import { searchProfessionalsAction } from "@/server/actions";
 import { filterProfessionals, sortOptions } from "@/domain/filters";
 import { plural } from "@/domain/format";
 import type { Category, Neighborhood, ProfessionalSummary } from "@/domain/types";
@@ -29,8 +33,12 @@ export function ProfessionalsExplorer({ professionals, categories, neighborhoods
   const onlyVerified = get("verificado") === "1";
   const sort = sortOptions.find((s) => s.id === get("ordem"))?.id ?? "relevancia";
 
-  const results = filterProfessionals(professionals, { query, categoryId, neighborhoodId, onlyAvailable, onlyVerified, sort }, categories);
+  const { live, user } = useSession();
+  const filters = { query, categoryId, neighborhoodId, onlyAvailable, onlyVerified, sort };
   const anyFilter = Boolean(query || categoryId || neighborhoodId || onlyAvailable || onlyVerified);
+  const search = useSearch({ ...filters, query: query.trim().slice(0, 100) },
+    live && (anyFilter || sort !== "relevancia"), professionals, searchProfessionalsAction, 250);
+  const results = live ? search.data : filterProfessionals(professionals, filters, categories);
 
   const changeQuery = (q: string) => {
     setQuery(q);
@@ -81,15 +89,24 @@ export function ProfessionalsExplorer({ professionals, categories, neighborhoods
         <button type="button" aria-pressed={onlyAvailable} className={chipClass(onlyAvailable)} onClick={() => update({ disponivel: onlyAvailable ? null : "1" })}>Disponíveis agora</button>
         <button type="button" aria-pressed={onlyVerified} className={chipClass(onlyVerified)} onClick={() => update({ verificado: onlyVerified ? null : "1" })}>Verificados</button>
         <div className="flex w-full items-center justify-between gap-2 sm:ml-auto sm:w-auto">
-          <p className="py-2 text-sm font-semibold" aria-live="polite">{plural(results.length, "profissional", "profissionais")}</p>
+          <p className="py-2 text-sm font-semibold" aria-live="polite">{search.loading ? "Buscando…" : plural(results.length, "profissional", "profissionais")}</p>
           {anyFilter && <Button variant="ghost" size="sm" onClick={clear}>Limpar filtros</Button>}
         </div>
       </div>
 
-      {results.length ? (
+      {search.error ? <SearchError message={search.error} retry={search.retry} /> : results.length ? (
         <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
           {results.map((p) => <li key={p.id} className="min-w-0"><ProfessionalCard pro={p} /></li>)}
         </ul>
+      ) : search.loading ? (
+        <div className="card h-40 animate-pulse" aria-label="Carregando" />
+      ) : live && !anyFilter ? (
+        <EmptyState icon={UserSearch} title="Nenhum profissional cadastrado ainda"
+          description="Publique seu serviço para receber propostas ou cadastre-se como profissional."
+          action={<>
+            <ButtonLink href="/publicar">Publicar serviço</ButtonLink>
+            {!user?.isProfessional && <ButtonLink variant="secondary" href="/conta/profissional">Quero trabalhar</ButtonLink>}
+          </>} />
       ) : (
         <EmptyState
           icon={UserSearch}

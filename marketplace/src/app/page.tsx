@@ -1,37 +1,47 @@
 import Form from "next/form";
 import Link from "next/link";
-import { ArrowRight, BriefcaseBusiness, MapPin, Search, ShieldCheck, Star, Wrench } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, MapPin, Search, ShieldCheck, Star, UserSearch, Wrench } from "lucide-react";
 import { CategoryTile } from "@/components/category-icon";
 import { NearbyMap, RecentOpportunities } from "@/components/home/home-opportunities";
 import { FeaturedProfessionalCard, VerifiedIcon } from "@/components/professionals/professional-card";
-import { Avatar, Photo, Rating, SectionHeader } from "@/components/ui/primitives";
-import { cityLabel } from "@/config/brand";
-import { catalog } from "@/data";
-import { todayIso } from "@/domain/format";
+import { ButtonLink } from "@/components/ui/button";
+import { Avatar, EmptyState, Photo, Rating, SectionHeader } from "@/components/ui/primitives";
+import { catalog, getCategoriesFor, getCity } from "@/data";
+import { NEARBY_RADIUS_KM } from "@/domain/filters";
+import { getApi, getLiveCatalog, getViewer, isLive } from "@/server/supabase";
 
 export default async function HomePage() {
-  const [categories, professionals, opportunities, origin] = await Promise.all([
-    catalog.listCategories(),
+  const [professionals, opportunities, origin, city, live, viewer] = await Promise.all([
     catalog.listProfessionals(),
     catalog.listOpportunities(),
     catalog.getDefaultNeighborhood(),
+    getCity(),
+    isLive(),
+    getViewer(),
   ]);
-  const featured = professionals.filter((p) => p.featured);
+  const nearby = live
+    ? await (await getApi()).searchOpportunities({ cityId: (await getLiveCatalog()).city.id, origin: origin.center, radiusKm: NEARBY_RADIUS_KM, sort: "distance" })
+    : undefined;
+  const categories = await getCategoriesFor([...opportunities, ...(nearby ?? [])].map((o) => o.categoryId));
+  const marked = professionals.filter((p) => p.featured);
+  // No modo real, sem destaques definidos, mostra os mais bem classificados.
+  const featured = live && !marked.length ? professionals.slice(0, 4) : marked;
+  const hero = live ? featured.filter((p) => p.photo) : featured;
   const popular = categories.filter((c) => c.popular);
-  const mapProps = { opportunities, categories, origin };
+  const mapProps = { opportunities, categories, origin, nearby };
 
   const paths = [
     { href: "/publicar", title: "Quero contratar", text: "Publique um serviço e receba propostas", icon: Wrench, primary: true },
-    { href: "/oportunidades", title: "Quero trabalhar", text: "Encontre serviços perto de você", icon: BriefcaseBusiness, primary: false },
+    { href: live && !viewer?.professionalId ? "/conta/profissional" : "/oportunidades", title: "Quero trabalhar", text: "Encontre serviços perto de você", icon: BriefcaseBusiness, primary: false },
   ];
 
   return (
     <div className="container-page space-y-10 pt-6 md:space-y-14 md:pt-10">
-      <section className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
+      <section className={`grid items-center gap-10 ${hero.length >= 2 ? "lg:grid-cols-[1.1fr_1fr]" : ""}`}>
         <div>
           <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-muted shadow-card">
             <MapPin className="size-3.5 text-brand-600" aria-hidden />
-            {cityLabel}
+            {city.label}
           </p>
           <h1 className="text-[1.75rem] leading-tight font-extrabold md:text-5xl md:leading-[1.1]">
             De qual serviço você <span className="text-brand-600">precisa hoje?</span>
@@ -78,10 +88,10 @@ export default async function HomePage() {
           </div>
         </div>
 
-        {featured.length >= 2 && (
+        {hero.length >= 2 && (
           <div className="relative hidden h-[26rem] lg:block" aria-hidden>
             <div className="absolute inset-y-0 right-0 left-16 overflow-hidden rounded-[2rem] bg-brand-100">
-              <Photo src={featured[0].photo} alt="" sizes="480px" preload className="object-[center_25%]" />
+              <Photo src={hero[0].photo} alt="" sizes="480px" preload className="object-[center_25%]" />
             </div>
             <div className="absolute top-8 left-0 flex items-center gap-3 rounded-2xl bg-white p-3 pr-5 shadow-float">
               <span className="grid size-10 place-items-center rounded-xl bg-success-soft text-success"><ShieldCheck className="size-5" /></span>
@@ -91,11 +101,11 @@ export default async function HomePage() {
               </div>
             </div>
             <div className="absolute bottom-8 left-4 flex items-center gap-3 rounded-2xl bg-white p-3 pr-5 shadow-float">
-              <Avatar name={featured[1].name} src={featured[1].photo} size={48} />
+              <Avatar name={hero[1].name} src={hero[1].photo} size={48} />
               <div>
-                <p className="flex items-center gap-1 text-sm font-bold">{featured[1].name}<VerifiedIcon status={featured[1].verification} /></p>
-                <p className="text-xs text-muted">{featured[1].headline}</p>
-                <Rating value={featured[1].rating} count={featured[1].reviewCount} />
+                <p className="flex items-center gap-1 text-sm font-bold">{hero[1].name}<VerifiedIcon status={hero[1].verification} /></p>
+                <p className="text-xs text-muted">{hero[1].headline}</p>
+                <Rating value={hero[1].rating} count={hero[1].reviewCount} />
               </div>
             </div>
             <div className="absolute right-4 bottom-28 flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-bold shadow-float">
@@ -123,6 +133,10 @@ export default async function HomePage() {
 
       <section aria-labelledby="pro-title">
         <SectionHeader id="pro-title" title="Profissionais em destaque" href="/profissionais" />
+        {!featured.length && (
+          <EmptyState icon={UserSearch} title="Os primeiros profissionais estão chegando" description="Você presta serviços? Crie seu perfil e apareça para clientes da região."
+            action={<ButtonLink href="/conta/profissional">Criar perfil profissional</ButtonLink>} />
+        )}
         <ul className="no-scrollbar -mx-5 -my-3 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 py-3 lg:mx-0 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible lg:px-0">
           {featured.slice(0, 4).map((p) => (
             <li key={p.id} className="w-56 shrink-0 snap-start lg:w-auto lg:min-w-0">
@@ -133,7 +147,7 @@ export default async function HomePage() {
       </section>
 
       <NearbyMap {...mapProps} />
-      <RecentOpportunities {...mapProps} today={todayIso()} />
+      <RecentOpportunities {...mapProps} today={city.today} />
     </div>
   );
 }

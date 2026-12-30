@@ -1,21 +1,21 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { OpportunitiesExplorer } from "@/components/opportunities/opportunities-explorer";
-import { catalog } from "@/data";
-import { todayIso } from "@/domain/format";
+import { catalog, getCategoriesFor, getCity } from "@/data";
 
 export const metadata: Metadata = { title: "Oportunidades" };
 
 export default async function OpportunitiesPage() {
-  const [opportunities, categories, neighborhoods, defaultOrigin] = await Promise.all([
+  const [opportunities, neighborhoods, defaultOrigin, city] = await Promise.all([
     catalog.listOpportunities(),
-    catalog.listCategories(),
     catalog.listNeighborhoods(),
     catalog.getDefaultNeighborhood(),
+    getCity(),
   ]);
+  const categories = await getCategoriesFor(opportunities.map((o) => o.categoryId));
   return (
     <Suspense>
-      <OpportunitiesExplorer {...{ opportunities, categories, neighborhoods, defaultOrigin }} today={todayIso()} />
+      <OpportunitiesExplorer {...{ opportunities, categories, neighborhoods, defaultOrigin }} today={city.today} />
     </Suspense>
   );
 }

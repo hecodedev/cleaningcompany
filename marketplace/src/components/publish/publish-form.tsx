@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CategoryIcon } from "@/components/category-icon";
 import { MapView } from "@/components/map/map-view";
-import { errorMessage, useActivity, useToast } from "@/components/providers";
+import { errorMessage, useActivity, useSession, useToast } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary, Field, FieldError, fieldA11y, Input, MoneyInput, Select, Textarea } from "@/components/ui/field";
 import { addDays, formatBudget, formatDate, parseMoney, plural, todayIso } from "@/domain/format";
 import { approximate, distanceKm } from "@/domain/geo";
-import type { Category, Coordinates, Neighborhood } from "@/domain/types";
+import { Notice } from "@/components/ui/primitives";
+import { toPayload, unwrap } from "@/data/client";
+import type { Category, Coordinates, Neighborhood, Opportunity } from "@/domain/types";
+import { updateOpportunityAction } from "@/server/actions";
 import { durationOptions, validateOpportunity, type FieldErrors, type OpportunityForm } from "@/domain/validation";
 import { PhotoUpload } from "./photo-upload";
 
@@ -43,12 +46,28 @@ function Section({ step, title, children }: { step: number; title: string; child
   );
 }
 
-export function PublishForm({ categories, neighborhoods, initialCategory, today: serverToday }: { categories: Category[]; neighborhoods: Neighborhood[]; initialCategory: string; today: string }) {
+const moneyText = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+
+interface Props {
+  categories: Category[]; neighborhoods: Neighborhood[]; initialCategory: string; today: string;
+  editing?: { opportunity: Opportunity; fullAddress: string };
+}
+
+export function PublishForm({ categories, neighborhoods, initialCategory, today: serverToday, editing }: Props) {
   const router = useRouter();
+  const { live } = useSession();
+  const [failure, setFailure] = useState<string>();
+  const [addressError, setAddressError] = useState<string>();
   const { run } = useActivity();
   const notify = useToast();
   const summary = useRef<HTMLDivElement>(null);
-  const [form, setForm] = useState<OpportunityForm>({
+  const e0 = editing?.opportunity;
+  const [form, setForm] = useState<OpportunityForm>(e0 ? {
+    categoryId: e0.categoryId, title: e0.title, description: e0.description, photos: [], neighborhoodId: e0.location.neighborhoodId,
+    approx: e0.location.approx, fullAddress: editing.fullAddress, startDate: e0.startDate, duration: e0.duration,
+    needsQuote: e0.budget.type === "orcamento", budgetMin: e0.budget.type === "faixa" ? moneyText(e0.budget.min) : "",
+    budgetMax: e0.budget.type === "faixa" ? moneyText(e0.budget.max) : "", professionalsNeeded: e0.professionalsNeeded,
+  } : {
     categoryId: initialCategory, title: "", description: "", photos: [], neighborhoodId: "", approx: null,
     fullAddress: "", startDate: "", duration: "", needsQuote: false, budgetMin: "", budgetMax: "", professionalsNeeded: 1,
   });
@@ -58,7 +77,7 @@ export function PublishForm({ categories, neighborhoods, initialCategory, today:
 
   // Depois da primeira tentativa de envio, os erros acompanham o que é digitado.
   const check = submitted ? validateOpportunity(form, todayIso()) : null;
-  const errors: FieldErrors<OpportunityForm> = check && !check.ok ? check.errors : {};
+  const errors: FieldErrors<OpportunityForm> = { ...(check && !check.ok ? check.errors : {}), ...(addressError ? { fullAddress: addressError } : {}) };
   const update = (patch: Partial<OpportunityForm>) => setForm((prev) => ({ ...prev, ...patch }));
 
   type TextKey = "title" | "description" | "fullAddress" | "startDate" | "duration" | "budgetMin" | "budgetMax";
@@ -86,7 +105,10 @@ export function PublishForm({ categories, neighborhoods, initialCategory, today:
     e.preventDefault();
     setSubmitted(true);
     const result = validateOpportunity(form, todayIso());
-    if (!result.ok || !neighborhood) {
+    const addr = form.fullAddress.trim();
+    const shortAddress = live && addr.length > 0 && addr.length < 5;
+    setAddressError(shortAddress ? "Informe o endereço completo ou deixe em branco." : undefined);
+    if (!result.ok || !neighborhood || shortAddress) {
       requestAnimationFrame(() => {
         summary.current?.focus();
         summary.current?.scrollIntoView({ block: "center" });
@@ -94,12 +116,20 @@ export function PublishForm({ categories, neighborhoods, initialCategory, today:
       return;
     }
     setSaving(true);
+    setFailure(undefined);
     try {
+      if (e0) {
+        await unwrap(updateOpportunityAction(e0.id, toPayload(result.data)));
+        notify("Anúncio atualizado.");
+        router.replace(`/oportunidades/${e0.id}`);
+        return;
+      }
       const created = await run((r) => r.publishOpportunity(result.data, neighborhood));
-      notify("Serviço publicado na demonstração.");
+      notify(live ? "Serviço publicado." : "Serviço publicado na demonstração.");
       router.replace(`/oportunidades/${created.id}`);
     } catch (err) {
-      notify(errorMessage(err), "error");
+      if (live) setFailure(errorMessage(err));
+      else notify(errorMessage(err), "error");
       setSaving(false);
     }
   }
@@ -147,7 +177,9 @@ export function PublishForm({ categories, neighborhoods, initialCategory, today:
           <Field id="description" label="Descrição" error={errors.description} hint={`Conte o que precisa ser feito, medidas e materiais. ${form.description.trim().length}/1000`}>
             <Textarea rows={5} maxLength={1000} placeholder="Ex.: Preciso pintar duas paredes da sala, de cerca de 12 m² cada. Já comprei a tinta." {...bind("description", true)} />
           </Field>
-          <PhotoUpload photos={form.photos} onChange={(photos) => update({ photos })} />
+          {e0
+            ? e0.photos.length > 0 && <p className="text-sm text-muted">{e0.photos.length === 1 ? "A foto enviada será mantida." : `As ${e0.photos.length} fotos enviadas serão mantidas.`}</p>
+            : <PhotoUpload photos={form.photos} onChange={(photos) => update({ photos })} />}
         </Section>
 
         <Section step={2} title="Onde será o serviço?">
@@ -249,10 +281,15 @@ export function PublishForm({ categories, neighborhoods, initialCategory, today:
           ))}
           <div className="flex justify-between gap-4 border-t border-line pt-3"><dt className="font-semibold">Orçamento</dt><dd className="text-right font-extrabold text-brand-700">{budgetPreview}</dd></div>
         </dl>
-        <Button type="submit" size="lg" block className="mt-5" disabled={saving}>{saving ? "Publicando…" : "Publicar serviço"}</Button>
+        {failure && <div className="mt-5"><Notice tone="danger">{failure}</Notice></div>}
+        <Button type="submit" size="lg" block className="mt-5" disabled={saving}>
+          {e0 ? (saving ? "Salvando…" : "Salvar alterações") : saving ? "Publicando…" : "Publicar serviço"}
+        </Button>
         <p className="mt-4 flex gap-2 text-xs leading-relaxed text-muted">
           <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden />
-          Demonstração: o anúncio fica salvo apenas neste navegador e não é enviado a profissionais reais.
+          {live
+            ? "O anúncio fica público. Seu endereço completo só é mostrado a quem você contratar."
+            : "Demonstração: o anúncio fica salvo apenas neste navegador e não é enviado a profissionais reais."}
         </p>
       </aside>
     </form>

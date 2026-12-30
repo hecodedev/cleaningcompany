@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BadgeCheck, CircleCheck, Clock, Images, MapPin, MessageSquareText, ShieldAlert, ShieldQuestion } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { CategoryIcon } from "@/components/category-icon";
+import { ReportButton } from "@/components/live/report-button";
 import { BackLink } from "@/components/layout/back-link";
 import { ButtonLink } from "@/components/ui/button";
 import { PhotoGrid } from "@/components/ui/gallery";
@@ -31,11 +32,11 @@ function VerificationBadge({ status }: { status: ProfessionalProfile["verificati
 function PriceList({ prices }: { prices: ReferencePrice[] }) {
   return (
     <ul className="divide-y divide-line">
-      {prices.map((p) => (
-        <li key={p.label} className="flex items-center justify-between gap-4 py-3 text-sm">
+      {prices.map((p, i) => (
+        <li key={`${p.label}-${i}`} className="flex items-center justify-between gap-4 py-3 text-sm">
           <span>{p.label}</span>
           <span className="text-right whitespace-nowrap">
-            <strong>{formatMoney(p.amount)}</strong>
+            <strong>{formatMoney(p.amount, p.currency)}</strong>
             <span className="text-muted"> /{billingLabels[p.model]}</span>
           </span>
         </li>
@@ -44,8 +45,9 @@ function PriceList({ prices }: { prices: ReferencePrice[] }) {
   );
 }
 
-export function ProfileView({ pro, categories, neighborhoods }: { pro: ProfessionalProfile; categories: Category[]; neighborhoods: Neighborhood[] }) {
-  const gallery = [{ url: pro.photo, alt: `Foto de ${pro.name}` }, ...pro.portfolio.slice(0, 4)];
+export function ProfileView({ pro, categories, neighborhoods, isOwner }: { pro: ProfessionalProfile; categories: Category[]; neighborhoods: Neighborhood[]; isOwner?: boolean }) {
+  const own = { url: pro.photo, alt: `Foto de ${pro.name}` };
+  const gallery = pro.photo || !pro.portfolio.length ? [own, ...pro.portfolio.slice(0, 4)] : pro.portfolio.slice(0, 5);
   const [active, setActive] = useState(0);
   const [tab, setTab] = useState<TabId>("sobre");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -125,10 +127,16 @@ export function ProfileView({ pro, categories, neighborhoods }: { pro: Professio
               <p className="text-xs text-muted">{pro.referencePrice.label}</p>
               <Price pro={pro} />
             </div>
-            <ButtonLink href={publishHref} className="grow sm:grow-0">Pedir orçamento</ButtonLink>
-            <p className="w-full text-xs text-muted">
-              Publique seu serviço na categoria {categories[0]?.name} para receber propostas de profissionais da região.
-            </p>
+            {isOwner ? (
+              <ButtonLink href="/conta/profissional" className="grow sm:grow-0">Editar meu perfil</ButtonLink>
+            ) : (
+              <>
+                <ButtonLink href={publishHref} className="grow sm:grow-0">Pedir orçamento</ButtonLink>
+                <p className="w-full text-xs text-muted">
+                  Publique seu serviço na categoria {categories[0]?.name} para receber propostas de profissionais da região.
+                </p>
+              </>
+            )}
           </div>
 
           <div role="tablist" aria-label="Seções do perfil" className="no-scrollbar mt-6 flex justify-between gap-1 overflow-x-auto overflow-y-hidden border-b border-line sm:justify-start sm:gap-6">
@@ -153,7 +161,7 @@ export function ProfileView({ pro, categories, neighborhoods }: { pro: Professio
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="animate-rise space-y-6 pt-5" key={tab}>
             {tab === "sobre" && (
               <>
-                <p className="leading-relaxed text-muted">{pro.bio}</p>
+                <p className="leading-relaxed break-words whitespace-pre-line text-muted">{pro.bio}</p>
                 <section>
                   <h2 className="mb-3 font-bold">Categorias</h2>
                   <ul className="flex flex-wrap gap-2">
@@ -260,14 +268,16 @@ export function ProfileView({ pro, categories, neighborhoods }: { pro: Professio
                         </div>
                         <Stars value={r.rating} size="size-3.5" />
                       </div>
-                      <p className="mt-3 text-sm leading-relaxed">{r.comment}</p>
+                      {r.comment && <p className="mt-3 text-sm leading-relaxed break-words">{r.comment}</p>}
                       <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-success"><CircleCheck className="size-3.5 shrink-0" aria-hidden />Serviço concluído: {r.jobTitle}</p>
+                      <ReportButton target="review" targetId={r.id} className="mt-1" />
                     </li>
                   ))}
                 </ul>
               </>
             ))}
           </div>
+          {!isOwner && <ReportButton target="professional" targetId={pro.id} className="mt-6" />}
         </div>
       </div>
     </div>

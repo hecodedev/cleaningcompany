@@ -12,7 +12,8 @@
     "env:init": "node scripts/setup-env.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "test:db": "node scripts/run-suite.mjs db",
-    "test:integration": "node scripts/run-suite.mjs integration"
+    "test:integration": "node scripts/run-suite.mjs integration",
+    "dev:demo": "node scripts/demo.mjs"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^6.0.1",

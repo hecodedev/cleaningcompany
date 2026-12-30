@@ -14,6 +14,9 @@ import { applyActivity, applyHiring } from "@/domain/activity";
 import { formatBudget, formatDate, formatDistance, formatLongDate, formatMoney, formatRelativePast, plural } from "@/domain/format";
 import { distanceKm } from "@/domain/geo";
 import type { Category, IsoDate, Neighborhood, Opportunity, PrivateOpportunityData, Proposal } from "@/domain/types";
+import type { OpportunityContext } from "@/domain/backend";
+import { AddressEditor, LiveContracts, LiveOwnerActions, LiveOwnerPanel, LiveProposalPanel } from "@/components/live/opportunity-panels";
+import { ReportButton } from "@/components/live/report-button";
 import { ProposalForm } from "./proposal-form";
 import { HiringTracker, ReceivedProposals } from "./received-proposals";
 
@@ -25,6 +28,8 @@ interface Props {
   categories: Category[];
   origin: Neighborhood;
   today: IsoDate;
+  /** Presente somente no modo real. */
+  live?: { context: OpportunityContext | null };
 }
 
 function Fact({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
@@ -39,7 +44,7 @@ function Fact({ icon: Icon, label, value }: { icon: LucideIcon; label: string; v
   );
 }
 
-export function OpportunityDetail({ id, opportunity, proposals, privateData, categories, origin, today }: Props) {
+export function OpportunityDetail({ id, opportunity, proposals, privateData, categories, origin, today, live }: Props) {
   const { state, ready, run } = useActivity();
   const notify = useToast();
   const [formOpen, setFormOpen] = useState(false);
@@ -60,7 +65,8 @@ export function OpportunityDetail({ id, opportunity, proposals, privateData, cat
 
   const o = applyActivity(base, state);
   const category = categories.find((c) => c.id === o.categoryId)!;
-  const address = (privateData ?? state.privateData.find((d) => d.opportunityId === id))?.fullAddress;
+  const ctx = live?.context ?? null;
+  const address = live ? ctx?.fullAddress : (privateData ?? state.privateData.find((d) => d.opportunityId === id))?.fullAddress;
   const sent = state.sentProposals.find((p) => p.opportunityId === id);
   const received = applyHiring(proposals, state.hirings[id]?.acceptedProposalId);
 
@@ -98,11 +104,16 @@ export function OpportunityDetail({ id, opportunity, proposals, privateData, cat
               <Fact icon={MapPin} label={o.location.region} value={o.location.neighborhood} />
               <Fact icon={CalendarDays} label="Início desejado" value={formatLongDate(o.startDate)} />
               <Fact icon={Clock} label="Prazo estimado" value={o.duration} />
-              <Fact icon={Users} label="Profissionais" value={plural(o.professionalsNeeded, "profissional", "profissionais")} />
+              <Fact icon={Users} label="Profissionais" value={plural(o.professionalsNeeded, "profissional", "profissionais") + (o.hiredCount ? ` (${o.hiredCount} ${o.hiredCount === 1 ? "contratado" : "contratados"})` : "")} />
             </dl>
           </article>
 
-          {o.isMine && (
+          {ctx && (o.isMine || ctx.contracts.length > 0) && (
+            <div className="order-3 space-y-6">
+              {o.isMine ? <LiveOwnerPanel o={o} context={ctx} /> : <LiveContracts context={ctx} />}
+            </div>
+          )}
+          {o.isMine && !live && (
             <div className="order-3 space-y-6">
               <HiringTracker opportunityId={id} status={o.status} />
               <ReceivedProposals opportunityId={id} proposals={received} />
@@ -125,6 +136,7 @@ export function OpportunityDetail({ id, opportunity, proposals, privateData, cat
                   <p className="text-xs text-muted">Publicado por</p>
                   <p className="font-semibold">{o.clientName}</p>
                 </div>
+                <ReportButton target="opportunity" targetId={o.id} className="ml-auto" />
               </div>
             )}
           </section>
@@ -141,10 +153,16 @@ export function OpportunityDetail({ id, opportunity, proposals, privateData, cat
                 <div className="min-w-0">
                   <p className="font-semibold break-words">{address || "Endereço completo não informado"}</p>
                   <p className="mt-0.5 text-muted">
-                    {o.status === "aberta"
+                    {o.status === "aberta" && !o.hiredCount
                       ? "Privado. Só você vê este endereço até confirmar a contratação."
                       : "Visível apenas para você e para o profissional contratado."}
                   </p>
+                  {live && o.status !== "cancelada" && o.status !== "concluida" && <AddressEditor opportunityId={o.id} address={address ?? null} />}
+                </div>
+              ) : address ? (
+                <div className="min-w-0">
+                  <p className="font-semibold break-words">{address}</p>
+                  <p className="mt-0.5 text-muted">Liberado para você durante a contratação.</p>
                 </div>
               ) : (
                 <p className="text-muted">O endereço completo é liberado somente depois que a contratação é confirmada.</p>
@@ -162,7 +180,10 @@ export function OpportunityDetail({ id, opportunity, proposals, privateData, cat
             {o.isMine ? plural(o.proposalCount, "proposta recebida", "propostas recebidas") : plural(o.proposalCount, "proposta enviada", "propostas enviadas")}
           </p>
 
-          {!o.isMine && !sent && (
+          {live && (o.isMine
+            ? ctx && <LiveOwnerActions o={o} context={ctx} />
+            : <LiveProposalPanel o={o} context={ctx} />)}
+          {!live && !o.isMine && !sent && (
             <Button size="lg" block className="mt-5" onClick={() => setFormOpen(true)}>Enviar proposta</Button>
           )}
           {sent && (
