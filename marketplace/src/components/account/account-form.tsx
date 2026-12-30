@@ -9,6 +9,7 @@ import { Field, fieldA11y, Input, Select } from "@/components/ui/field";
 import { Avatar, Notice } from "@/components/ui/primitives";
 import { unwrap } from "@/data/client";
 import { accountSchema, check, type Viewer } from "@/domain/backend";
+import { formatPhone } from "@/domain/format";
 import type { Neighborhood } from "@/domain/types";
 import { setAvatarAction, signOutAction, updateAccountAction } from "@/server/actions";
 import { ImagePicker } from "./image-picker";
@@ -22,7 +23,7 @@ function SignOutInner() {
 }
 
 export function AccountForm({ viewer, neighborhoods }: { viewer: Viewer; neighborhoods: Neighborhood[] }) {
-  const [values, setValues] = useState({ name: viewer.name, phone: viewer.phone, preferredNeighborhoodId: viewer.preferredNeighborhoodId ?? "" });
+  const [values, setValues] = useState({ name: viewer.name, phone: formatPhone(viewer.phone), preferredNeighborhoodId: viewer.preferredNeighborhoodId ?? "" });
   const [errors, setErrors] = useState<Partial<Record<keyof typeof values, string>>>({});
   const [saved, setSaved] = useState(false);
   const action = useAction();

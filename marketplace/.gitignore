@@ -45,3 +45,4 @@ next-env.d.ts
 # supabase cli (estado local)
 supabase/.temp
 supabase/.branches
+*.crt

@@ -47,6 +47,12 @@ export function formatDistance(km: number): string {
   return `${km.toLocaleString(brand.locale, { maximumFractionDigits: 1 })} km`;
 }
 
+/** Formata telefones brasileiros; outros formatos são mantidos. */
+export function formatPhone(phone: string): string {
+  const m = /^(?:\+55)?(\d{2})(\d{4,5})(\d{4})$/.exec(phone);
+  return m ? `${phone.startsWith("+") ? "+55 " : ""}(${m[1]}) ${m[2]}-${m[3]}` : phone;
+}
+
 export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }

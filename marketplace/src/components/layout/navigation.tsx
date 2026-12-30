@@ -32,14 +32,14 @@ export function Header() {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-full px-3 py-2.5 lg:px-4 text-sm font-semibold transition ${active ? "bg-brand-50 text-brand-700" : "text-muted hover:bg-canvas hover:text-ink"}`}
+                className={`rounded-full ${live ? "px-2 whitespace-nowrap" : "px-3"} py-2.5 lg:px-4 text-sm font-semibold transition ${active ? "bg-brand-50 text-brand-700" : "text-muted hover:bg-canvas hover:text-ink"}`}
               >
                 {label}
               </Link>
             );
           })}
         </nav>
-        <div className="flex items-center gap-4">
+        <div className={`flex items-center ${live ? "shrink-0 gap-2 lg:gap-4" : "gap-4"}`}>
           {cityLabel && <span className={`hidden items-center gap-1.5 text-sm font-medium text-muted ${live ? "xl:flex" : "min-[400px]:flex md:hidden lg:flex"}`}>
             <MapPin className="size-4 text-brand-600" aria-hidden />
             {cityLabel}
@@ -57,7 +57,7 @@ export function Header() {
           <div className="hidden md:block">
             <ButtonLink href="/publicar">
               <Plus className="size-4" aria-hidden />
-              Publicar serviço
+              {live ? <span>Publicar<span className="max-lg:sr-only"> serviço</span></span> : "Publicar serviço"}
             </ButtonLink>
           </div>
         </div>
@@ -71,8 +71,8 @@ export function BottomNav() {
   const { live } = useSession();
   const links = live ? [...items, { href: "/conta", label: "Conta", icon: UserRound }] : items;
   return (
-    <nav aria-label="Principal" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 md:hidden">
-      <ul className={`mx-auto grid max-w-md ${live ? "grid-cols-5" : "grid-cols-4"} rounded-3xl border border-line/60 bg-white/95 p-1.5 shadow-float backdrop-blur`}>
+    <nav aria-label="Principal" className={`fixed ${live ? "inset-x-1.5" : "inset-x-3"} bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 md:hidden`}>
+      <ul className={`mx-auto grid max-w-md ${live ? "grid-cols-[repeat(5,auto)] p-1" : "grid-cols-4 p-1.5"} rounded-3xl border border-line/60 bg-white/95 shadow-float backdrop-blur`}>
         {links.map(({ href, label, icon: Icon }) => {
           const active = isActive(path, href);
           return (
@@ -80,7 +80,7 @@ export function BottomNav() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.1rem] ${live ? "text-[10px] min-[380px]:text-[11px]" : "text-[11px]"} font-semibold transition ${active ? "bg-brand-50 text-brand-700" : "text-muted active:bg-canvas"}`}
+                className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.1rem] ${live ? "px-1 text-[10px] tracking-tight min-[400px]:text-[11px]" : "text-[11px]"} font-semibold transition ${active ? "bg-brand-50 text-brand-700" : "text-muted active:bg-canvas"}`}
               >
                 <Icon className="size-5" strokeWidth={active ? 2.4 : 2} aria-hidden />
                 {label}

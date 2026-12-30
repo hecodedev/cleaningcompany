@@ -45,7 +45,7 @@ function PriceList({ prices }: { prices: ReferencePrice[] }) {
   );
 }
 
-export function ProfileView({ pro, categories, neighborhoods, isOwner }: { pro: ProfessionalProfile; categories: Category[]; neighborhoods: Neighborhood[]; isOwner?: boolean }) {
+export function ProfileView({ pro, categories, neighborhoods, isOwner, wholeCity }: { pro: ProfessionalProfile; categories: Category[]; neighborhoods: Neighborhood[]; isOwner?: boolean; wholeCity?: string }) {
   const own = { url: pro.photo, alt: `Foto de ${pro.name}` };
   const gallery = pro.photo || !pro.portfolio.length ? [own, ...pro.portfolio.slice(0, 4)] : pro.portfolio.slice(0, 5);
   const [active, setActive] = useState(0);
@@ -110,7 +110,7 @@ export function ProfileView({ pro, categories, neighborhoods, isOwner }: { pro: 
           <p className="mt-1 text-muted">{pro.headline}</p>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
             <Rating value={pro.rating} count={pro.reviewCount} />
-            <span className="flex items-center gap-1"><MapPin className="size-4" aria-hidden />{regions.join(", ")}</span>
+            <span className="flex items-center gap-1"><MapPin className="size-4" aria-hidden />{wholeCity ? `Toda a cidade de ${wholeCity}` : regions.join(", ")}</span>
           </div>
 
           <dl className="card mt-5 grid grid-cols-3 divide-x divide-line py-4">
@@ -193,7 +193,8 @@ export function ProfileView({ pro, categories, neighborhoods, isOwner }: { pro: 
                 <section>
                   <h2 className="mb-3 font-bold">Regiões atendidas</h2>
                   <div className="space-y-3">
-                    {regions.map((r) => (
+                    {wholeCity && <p className="text-sm text-muted">Atende todos os bairros de {wholeCity}.</p>}
+                    {!wholeCity && regions.map((r) => (
                       <div key={r}>
                         <h3 className="mb-2 text-sm font-semibold text-muted">{r}</h3>
                         <ul className="flex flex-wrap gap-2">

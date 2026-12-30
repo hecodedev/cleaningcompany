@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ProfileView } from "@/components/professionals/profile-view";
-import { catalog, getDisplayCategories } from "@/data";
-import { getViewer } from "@/server/supabase";
+import { catalog, getCity, getDisplayCategories } from "@/data";
+import { getViewer, isLive } from "@/server/supabase";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -23,13 +23,16 @@ export default async function ProfessionalPage({ params }: Props) {
     getViewer(),
   ]);
   if (!pro) notFound();
+  const served = neighborhoods.filter((n) => pro.neighborhoodIds.includes(n.id));
+  const wholeCity = (await isLive()) && served.length === neighborhoods.length ? (await getCity()).name : undefined;
   return (
     <ProfileView
       key={id}
       pro={pro}
       isOwner={viewer?.professionalId === id}
       categories={pro.categoryIds.flatMap((c) => categories.filter((x) => x.id === c))}
-      neighborhoods={neighborhoods.filter((n) => pro.neighborhoodIds.includes(n.id))}
+      neighborhoods={served}
+      wholeCity={wholeCity}
     />
   );
 }

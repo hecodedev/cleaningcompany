@@ -40,7 +40,6 @@ sign_in_sign_ups = 200
 token_verifications = 100
 
 [auth.email]
-enable_signup = true
 enable_confirmations = false
 max_frequency = "1s"
 

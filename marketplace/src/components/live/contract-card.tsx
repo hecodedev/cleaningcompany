@@ -9,7 +9,7 @@ import { Field, fieldA11y, Textarea } from "@/components/ui/field";
 import { Avatar, Badge, Notice, Stars } from "@/components/ui/primitives";
 import { unwrap } from "@/data/client";
 import { check, contractLabels, reviewSchema, type Contract, type ContractStatus } from "@/domain/backend";
-import { formatMoney } from "@/domain/format";
+import { formatMoney, formatPhone } from "@/domain/format";
 import { createReviewAction, updateContractAction, updateReviewAction } from "@/server/actions";
 import { useAction } from "./use-action";
 
@@ -51,7 +51,7 @@ export function ContractCard({ contract: c, showTitle }: { contract: Contract; s
           {steps.map((s, i) => (
             <li key={s} aria-current={i === current ? "step" : undefined} className="relative flex flex-col items-center text-center">
               {i > 0 && <span aria-hidden className={`absolute top-4 right-1/2 h-0.5 w-full ${i <= current ? "bg-brand-600" : "bg-line"}`} />}
-              <span className={`relative grid size-8 place-items-center rounded-full text-sm font-bold ${i <= current ? "bg-brand-600 text-white" : "bg-canvas text-muted ring-1 ring-line"}`}>
+              <span className={`relative z-10 grid size-8 place-items-center rounded-full text-sm font-bold ${i <= current ? "bg-brand-600 text-white" : "bg-canvas text-muted ring-1 ring-line"}`}>
                 {i < current || (s === "completed" && i === current) ? <Check className="size-4" aria-hidden /> : i + 1}
               </span>
               <span className={`mt-2 text-xs ${i === current ? "font-bold" : "text-muted"}`}>{contractLabels[s]}</span>
@@ -66,7 +66,7 @@ export function ContractCard({ contract: c, showTitle }: { contract: Contract; s
           <p className="flex gap-2">
             <Phone className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden />
             {c.counterpartPhone
-              ? <a href={`tel:${c.counterpartPhone}`} className="font-semibold text-brand-700 hover:underline">{c.counterpartPhone}</a>
+              ? <a href={`tel:${c.counterpartPhone}`} className="font-semibold text-brand-700 hover:underline">{formatPhone(c.counterpartPhone)}</a>
               : <span className="text-muted">{c.counterpartName.split(" ")[0]} ainda não cadastrou um telefone.</span>}
           </p>
         </div>
