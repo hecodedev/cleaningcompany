@@ -20,48 +20,60 @@ O repositório `cleaningcompany` contém um site institucional de uma empresa de
 
 ## 2. Visão geral
 
-Monólito modular em Next.js: uma única aplicação e um único deploy, com camadas separadas.
+As regras de negócio e as permissões ficam no PostgreSQL. O site e o futuro app móvel são clientes do mesmo projeto Supabase e das mesmas contas.
 
 ```mermaid
 flowchart TD
   UI[Componentes React] --> P[Páginas - Server Components]
-  UI --> A[Server Actions e Route Handlers]
-  P --> S[Serviços de domínio: regras e permissões]
-  A --> S
-  S --> R[Repositórios]
-  R --> DB[(PostgreSQL + PostGIS)]
-  S --> ST[Armazenamento de imagens]
-  S --> AU[Autenticação]
-  S --> N[Notificações por e-mail]
+  UI --> A[Server Actions e /api/upload]
+  P --> D[src/data/supabase]
+  A --> D
+  D --> SB
+  APP[App móvel futuro] -.-> SB
+  subgraph SB[Supabase]
+    AU[Auth]
+    RPC[Funções RPC e RLS]
+    DB[(PostgreSQL + PostGIS)]
+    ST[Storage]
+    RPC --> DB
+  end
 ```
 
-| Camada | Responsabilidade | Pode depender de |
-| --- | --- | --- |
-| `app/` e `components/` | Rotas, interface e interação | contratos de dados e domínio |
-| `server/` (futuro) | Casos de uso, autorização, transações | domínio e repositórios |
-| `domain/` | Tipos, validação, filtros e formatação, sem dependência de framework | nada externo além do Zod |
-| `data/` | Contratos e implementações de acesso a dados | domínio e banco |
+| Camada | Responsabilidade |
+| --- | --- |
+| `supabase/migrations/` | Regras de negócio, autorização, transações e consultas |
+| `src/app/` e `src/components/` | Rotas, interface e interação |
+| `src/server/` | Sessão no servidor e Server Actions que validam a entrada e chamam a API |
+| `src/data/supabase/` | Chamadas às RPCs e conversão para os tipos do domínio, sem depender do Next.js |
+| `src/domain/` | Tipos, validação Zod, tradução de erros e formatação |
 
-Módulos de negócio previstos: identidade, catálogo, profissionais, oportunidades, propostas, contratações, avaliações, moderação e, no futuro, monetização.
+No site, todo acesso ao Supabase passa pelo servidor Next.js, sempre com a identidade do usuário. O navegador não recebe chaves nem tokens legíveis por JavaScript.
 
-## 3. O protótipo atual
+## 3. Estrutura do projeto
 
 ```text
-marketplace/
-├── public/demo/            imagens ilustrativas
-├── src/
-│   ├── app/                rotas: /, /oportunidades, /oportunidades/[id],
-│   │                       /profissionais, /profissionais/[id], /publicar
-│   ├── components/
-│   │   ├── ui/             botões, campos, diálogo, galeria, estados vazios
-│   │   ├── layout/         cabeçalho, navegação inferior, logo
-│   │   ├── map/            contrato do mapa e provedor Leaflet
-│   │   ├── home/  opportunities/  professionals/  publish/
-│   │   └── providers.tsx   estado das ações do usuário e avisos
-│   ├── config/             marca e mapa
-│   ├── data/               contratos e implementação fictícia
-│   └── domain/             tipos, regras, validação e formatação
-└── tests/                  testes unitários
+.env.example
+scripts/                env, migrations, suítes de teste e modo demonstração
+supabase/
+├── migrations/         8 migrations SQL versionadas
+├── templates/          e-mails de autenticação
+├── testing/            simulação mínima de auth e storage para testes
+└── config.toml         Supabase local (opcional)
+public/demo/            imagens da demonstração
+src/
+├── proxy.ts            renova a sessão e desvia visitantes
+├── app/                /, /oportunidades, /oportunidades/[id](/editar),
+│                       /profissionais, /profissionais/[id], /publicar,
+│                       /entrar, /cadastro, /recuperar-senha, /redefinir-senha,
+│                       /conta, /conta/profissional, /admin,
+│                       /auth/confirm, /api/upload
+├── components/         ui, layout, map, home, opportunities, professionals,
+│                       publish, account, live
+├── config/             marca, mapa e modo de operação
+├── data/               contratos, mock/ e supabase/
+├── domain/             tipos, regras, validação, erros e arquivos
+└── server/             cliente Supabase, sessão e Server Actions
+tests/                  unitários, db/ e integration/
 ```
 
 ### Dependências
@@ -70,32 +82,31 @@ marketplace/
 | --- | --- | --- |
 | next 16, react 19 | Framework e interface | MIT |
 | typescript 5, tailwindcss 4 | Tipagem e estilos | Apache 2.0 / MIT |
+| @supabase/supabase-js, @supabase/ssr | Acesso ao Supabase e sessão em cookies | MIT |
 | leaflet 1.9 | Mapa interativo | BSD-2 |
 | zod 4 | Validação | MIT |
 | lucide-react | Ícones | ISC |
 | @fontsource-variable/plus-jakarta-sans | Fonte servida localmente | OFL |
 | eslint 9, vitest 5 | Qualidade e testes | MIT |
+| pg | Scripts de migration e testes de banco | MIT |
 
-### Decisões do protótipo
+### Modos real e demonstração
 
-- **Acesso a dados por contrato.** `CatalogRepository` atende leituras no servidor e `ActivityRepository` atende as ações do usuário (`src/data/contracts.ts`). As implementações são escolhidas em `src/data/index.ts` e `src/data/client.ts`.
-- **Persistência local.** As ações ficam no `localStorage`, isoladas por navegador.
-- **Dados privados separados.** O endereço completo vive em `PrivateOpportunityData` e nunca entra no objeto público.
-- **Filtros na URL**, preservados ao voltar de uma página de detalhe.
-- **Valores em centavos** e datas no fuso `America/Sao_Paulo`.
-- **Mapa substituível.** As telas usam apenas `MapView`. O servidor de blocos muda por variável de ambiente; a biblioteca muda com um novo adaptador em `components/map/providers/`.
-- **Marca centralizada** em `src/config/brand.ts` e nas variáveis de `src/app/globals.css`.
-- Cache Components do Next 16 ficou desligado para manter o modelo de renderização simples.
+`src/config/mode.ts` escolhe o modo a cada requisição. `APP_MODE=demo` e `APP_MODE=live` são explícitos; vazio usa o modo real quando há credenciais. Configuração incompleta mostra uma tela de erro. `src/data/select.ts` encaminha cada leitura a uma única fonte e propaga falhas do backend real.
 
-### Como ligar o backend real
+Na demonstração, as ações ficam no `localStorage`, as Server Actions recusam chamadas e `/api/upload` responde 404. No modo real, o `localStorage` da demonstração é ignorado.
 
-1. Criar `src/data/postgres/` implementando `CatalogRepository`.
-2. Criar `src/server/` com os casos de uso e expor Server Actions.
-3. Implementar `ActivityRepository` no cliente chamando essas ações, ou substituir o provedor por leituras no servidor.
-4. Mover filtros e paginação para o banco, acrescentando parâmetros aos métodos de listagem.
-5. Trocar as imagens em base64 por upload direto ao armazenamento.
+### Decisões de implementação
 
-## 4. Infraestrutura recomendada
+- **Contratos preservados.** `CatalogRepository` ganhou uma implementação Supabase. `ActivityRepository` continua atendendo publicação e envio de proposta; as ações novas chamam Server Actions diretamente.
+- **Estado no servidor.** Depois de cada escrita, `revalidatePath` atualiza as páginas. Todas as rotas são renderizadas sob demanda.
+- **Estados de interface.** `loading.tsx` e `error.tsx` cobrem as páginas; `useAction` e `useSearch` cuidam de carregamento, sucesso e erro nas ações e buscas.
+- **Busca no banco.** Filtros de oportunidades e de profissionais são aplicados pelas RPCs. O site carrega até 200 resultados por busca.
+- **Mapa mantido.** Leaflet com blocos do OpenStreetMap, com marcadores vindos do banco.
+- **Imagens** do Storage são servidas direto, sem o otimizador do Next.js.
+- **Filtros na URL**, valores em centavos e marca centralizada em `src/config/brand.ts`.
+
+## 4. Infraestrutura
 
 Critérios: baixo custo inicial, pouca manutenção e saída fácil de cada fornecedor.
 
@@ -103,12 +114,12 @@ Critérios: baixo custo inicial, pouca manutenção e saída fácil de cada forn
 | --- | --- | --- |
 | Aplicação | Next.js + TypeScript | Um só projeto para site público indexável e área logada |
 | Banco | PostgreSQL + PostGIS no Supabase (região São Paulo) | Relacional, geográfico, com backup gerenciado no plano pago |
-| Acesso a dados | Drizzle ORM com migrações SQL | Leve, próximo do SQL, portável |
+| Acesso a dados | Migrations SQL e funções RPC via API do Supabase | Regras em um só lugar, reutilizáveis pelo app móvel |
 | Autenticação | Supabase Auth | Incluso, sem custo extra no início |
 | Imagens | Supabase Storage | Um fornecedor a menos; migrar para R2 se o volume crescer |
 | Hospedagem | Vercel | Menor esforço operacional com Next.js |
-| Mapa | MapLibre GL + OpenFreeMap | Gratuito, uso comercial permitido, pode ser auto-hospedado |
-| E-mail | Resend | Faixa gratuita suficiente para o piloto |
+| Mapa | Leaflet + OpenStreetMap (atual); MapLibre GL + OpenFreeMap recomendado para produção | O provedor foi mantido na Fase 2 |
+| E-mail | SMTP próprio, como Resend (a configurar) | Faixa gratuita suficiente para o piloto |
 
 ### Alternativas avaliadas
 
@@ -124,8 +135,8 @@ Critérios: baixo custo inicial, pouca manutenção e saída fácil de cada forn
 | Imagens | Cloudflare R2 | 10 GB, saída grátis | US$ 0,0185/GB-mês | Melhor para escala |
 | Hospedagem | Vercel | Hobby só para uso não comercial | US$ 20/mês | Escolhido |
 | Hospedagem | Cloudflare Workers | 100 mil req./dia, 10 ms de CPU | A partir de US$ 5/mês | Mais barato, exige adaptador |
-| Mapa | OpenFreeMap | Sem limite declarado, sem SLA | Sob consulta | Escolhido para a v1 |
-| Mapa | Blocos OSM padrão | Uso leve, sem garantia | n/a | Só no protótipo |
+| Mapa | OpenFreeMap | Sem limite declarado, sem SLA | Sob consulta | Recomendado para produção |
+| Mapa | Blocos OSM padrão | Uso leve, sem garantia | n/a | Em uso no desenvolvimento |
 | Mapa | MapTiler | Não comercial | US$ 30/mês | Opção se precisar de suporte |
 | Mapa | Google Maps | 10 mil carregamentos/mês | US$ 7 por mil | Caro para o caso; exige faturamento ativo |
 
@@ -145,132 +156,165 @@ Preços públicos consultados em dezembro de 2026, em dólar e sem impostos.
 
 Somar o domínio `.com.br`, R$ 40 por ano no Registro.br. Login por SMS e verificação automática de identidade têm custo por uso e ficaram de fora da v1. A coluna de crescimento é uma estimativa de ordem de grandeza.
 
-Para conter gastos: comprimir imagens para WebP antes do envio, gerar miniaturas no upload, guardar em cache as páginas públicas e configurar alertas de consumo.
+Para conter gastos, as imagens já são comprimidas antes do envio. Depois convém gerar miniaturas, guardar em cache as páginas públicas e configurar alertas de consumo. Limites detalhados em [SUPABASE.md](./SUPABASE.md).
 
-## 5. Modelo de dados inicial
+## 5. Modelo de dados
 
-Convenções: chaves `uuid`, `created_at` e `updated_at` em todas as tabelas, dinheiro em `integer` (centavos). Tabelas marcadas com 🔒 guardam dados privados.
+A fonte de verdade é `supabase/migrations/`. Todas as 24 tabelas têm chave primária `uuid`, `created_at`, `updated_at` e RLS. Dinheiro é guardado em `bigint` na menor unidade da moeda (`*_minor`) junto de `currency_id`. 🔒 indica dados privados.
 
 ```mermaid
 erDiagram
-  users ||--o| user_private : tem
-  users ||--o{ user_roles : possui
-  users ||--o| professional_profiles : mantem
+  countries ||--o{ states : tem
+  states ||--o{ cities : tem
+  currencies ||--o{ cities : define
+  cities ||--o{ neighborhoods : tem
+  profiles ||--|| profile_private : protege
+  profiles ||--o| admin_users : administra
+  profiles ||--o| professional_profiles : mantem
   professional_profiles ||--o{ professional_categories : atua
   categories ||--o{ professional_categories : agrupa
-  professional_profiles ||--o{ professional_areas : atende
-  neighborhoods ||--o{ professional_areas : recebe
+  professional_profiles ||--o{ service_areas : atende
   professional_profiles ||--o{ professional_prices : informa
-  users ||--o{ opportunities : publica
+  professional_profiles ||--o{ portfolio_photos : mostra
+  professional_profiles ||--o{ verification_requests : pede
+  profiles ||--o{ opportunities : publica
   categories ||--o{ opportunities : classifica
   neighborhoods ||--o{ opportunities : localiza
   opportunities ||--|| opportunity_private : protege
+  opportunities ||--o{ opportunity_photos : ilustra
   opportunities ||--o{ proposals : recebe
   professional_profiles ||--o{ proposals : envia
-  proposals ||--o| hirings : gera
-  hirings ||--o| reviews : origina
-  hirings ||--o{ hiring_events : registra
-  users ||--o{ media : envia
-  users ||--o{ reports : abre
+  proposals ||--o| contracts : gera
+  contracts ||--o{ contract_events : registra
+  contracts ||--o{ reviews : origina
+  profiles ||--o{ reports : abre
 ```
 
-### Identidade e catálogo
-
-| Tabela | Campos principais |
+| Tabela | Conteúdo |
 | --- | --- |
-| `users` | id, display_name, avatar_media_id, status (`ativo`, `suspenso`, `excluido`) |
-| `user_private` 🔒 | user_id (PK), full_name, email, phone, phone_verified_at, terms_accepted_at |
-| `user_roles` | user_id, role (`cliente`, `profissional`, `moderador`, `admin`); PK composta |
-| `cities` | id, name, state, ibge_code, center |
-| `neighborhoods` | id, city_id, name, region, slug, center `geography(Point)` |
-| `categories` | id, slug, name, icon, color, keywords[], is_popular, is_active, sort_order |
-
-### Profissionais
-
-| Tabela | Campos principais |
-| --- | --- |
-| `professional_profiles` | id, user_id (único), slug, headline, bio, experience_years, availability_status, availability (jsonb), verification_status, rating_avg, review_count, completed_jobs, is_published |
-| `professional_categories` | professional_id, category_id |
-| `professional_areas` | professional_id, neighborhood_id |
-| `professional_prices` | id, professional_id, label, amount_cents, billing_model (`diaria`, `hora`, `servico`) |
-| `portfolio_items` | id, professional_id, media_id, caption, sort_order |
-| `verification_requests` 🔒 | id, professional_id, document_media_id, status, reviewed_by, reviewed_at, reason |
-
-### Oportunidades e contratação
-
-| Tabela | Campos principais |
-| --- | --- |
-| `opportunities` | id, client_id, category_id, neighborhood_id, title, description, approx_location `geography(Point)`, start_date, duration, budget_type, budget_min_cents, budget_max_cents, professionals_needed, status, proposal_count, expires_at |
-| `opportunity_private` 🔒 | opportunity_id (PK), street, number, complement, postal_code, exact_location, access_notes |
-| `opportunity_photos` | opportunity_id, media_id, sort_order |
-| `proposals` | id, opportunity_id, professional_id, price_cents, duration, available_date, description, message, status |
-| `hirings` | id, opportunity_id, proposal_id (único), client_id, professional_id, agreed_price_cents, status, started_at, completed_at, cancelled_at |
-| `hiring_events` | id, hiring_id, actor_id, from_status, to_status, note |
-| `reviews` | id, hiring_id (único), author_id, professional_id, rating, comment, status |
-
-### Suporte e moderação
-
-| Tabela | Campos principais |
-| --- | --- |
-| `media` | id, owner_id, storage_key, visibility (`publica`, `privada`), mime_type, size_bytes, width, height, status |
-| `reports` | id, reporter_id, target_type, target_id, reason, details, status, resolved_by, resolution |
-| `moderation_actions` | id, moderator_id, report_id, target_type, target_id, action, reason |
-| `audit_logs` 🔒 | id, actor_id, action, entity_type, entity_id, metadata, ip_hash |
-| `notifications` | id, user_id, type, payload, read_at, sent_at |
+| `currencies`, `countries`, `states` | Moedas ISO 4217, países e divisões |
+| `cities` | Cidade, moeda, idioma, fuso e centro `geography(Point)` |
+| `neighborhoods` | Bairros, região e centro `geography(Point)` |
+| `categories` | Nome, ícone, cor, palavras-chave e ordem |
+| `profiles` | Nome, foto e status da conta (mesmo id de `auth.users`) |
+| `profile_private` 🔒 | Telefone e bairro preferido. O e-mail fica só em `auth.users` |
+| `admin_users` 🔒 | Administradores |
+| `professional_profiles` | Especialidade, apresentação, experiência, disponibilidade, verificação e reputação |
+| `professional_categories` | Categorias do profissional |
+| `service_areas` | Bairros atendidos; bairro nulo significa a cidade inteira |
+| `professional_prices` | Preços de referência (`daily`, `hourly`, `fixed`) |
+| `portfolio_photos` | Fotos do portfólio |
+| `verification_requests` 🔒 | Pedidos de verificação de identidade |
+| `opportunities` | Dados públicos, orçamento, vagas, status e `approx_location` |
+| `opportunity_private` 🔒 | Endereço completo e coordenada exata opcional |
+| `opportunity_photos` | Até 5 fotos |
+| `proposals` 🔒 | Preço, prazo, data, descrição, mensagem e status |
+| `contracts` 🔒 | Uma contratação por proposta aceita |
+| `contract_events` 🔒 | Histórico de status |
+| `reviews` | Nota de 1 a 5 e comentário |
+| `reports` 🔒 | Denúncias |
+| `audit_logs` 🔒 | Ações administrativas |
 
 ### Regras garantidas no banco
 
-- `reviews.rating BETWEEN 1 AND 5` e `UNIQUE (hiring_id)`. Um gatilho confirma que a contratação está concluída e que o autor é o cliente dela.
-- Orçamento: faixa exige `budget_min_cents > 0` e `budget_max_cents >= budget_min_cents`; "a combinar" exige ambos nulos.
-- Índice único parcial em `proposals (opportunity_id, professional_id)` para propostas ativas.
-- O aceite ocorre em uma transação com bloqueio da oportunidade, impedindo contratar além das vagas.
-- `rating_avg`, `review_count` e `completed_jobs` são recalculados na mesma transação que altera a origem.
-- Índices: GiST em `approx_location`; `(status, category_id, start_date)`; GIN para busca textual sem acentos (`unaccent`, `pg_trgm`).
+- **Uma proposta** por profissional em cada oportunidade: `UNIQUE (opportunity_id, professional_id)`. Editar ou reenviar reutiliza a mesma linha.
+- **Aceite transacional:** `accept_proposal` bloqueia a oportunidade com `FOR UPDATE`, confere dono, vagas, preço esperado e endereço, e cria a contratação na mesma transação. Um gatilho em `contracts` repete a checagem de vagas.
+- **Coerência:** chaves estrangeiras compostas impedem que uma contratação misture proposta, oportunidade e partes diferentes.
+- **Status:** gatilhos validam transições, derivam o status da oportunidade, recusam propostas restantes, gravam o histórico e atualizam reputação e contadores.
+- **Avaliações:** exigem contratação concluída, autor igual ao contratante e `UNIQUE (contract_id, reviewer_id)`.
+- **Orçamento:** aberto exige valores nulos; faixa exige mínimo positivo e máximo maior ou igual.
+- **Localização:** um gatilho encaixa `approx_location` em uma grade fixa de 0,005° (cerca de 550 m). O ponto precisa estar a até 3,5 km do centro do bairro.
+- **Busca por raio:** `ST_DWithin` sobre o índice GiST de `approx_location`, com raio de até 100 km.
+- **Índices** nas chaves estrangeiras e nos filtros principais. A busca textual usa `unaccent` sem índice próprio, suficiente para o volume inicial.
+
+### API compartilhada (RPC)
+
+Chamada com `supabase.rpc("nome", { p_... })`. Erros de negócio chegam com código `P0001` e uma chave estável na mensagem, como `capacity_reached`, traduzida em `src/domain/errors.ts`. `src/data/supabase/api.ts` mostra o uso de cada função.
+
+| Função | Quem | Efeito |
+| --- | --- | --- |
+| `get_catalog(p_city_id)` | Todos | Cidade, cidades ativas, bairros e categorias |
+| `search_opportunities(p_city_id, p_lat, p_lng, p_radius_m, ...)` | Todos | Oportunidades abertas com filtros, raio e paginação |
+| `get_opportunity(p_opportunity_id)` | Todos | Dados públicos, se visível |
+| `search_professionals(...)`, `get_professional(p_professional_id)` | Todos | Busca e perfil público |
+| `get_my_account()`, `get_my_activity()` | Usuário | Conta, anúncios, propostas e contratações |
+| `get_opportunity_context(p_opportunity_id)` | Usuário | Endereço, propostas e contratações que ele pode ver |
+| `save_professional_profile(p_data)` | Usuário | Cria ou atualiza perfil, categorias, áreas e preços |
+| `add_portfolio_photo`, `remove_portfolio_photo`, `request_verification` | Profissional | Portfólio e verificação |
+| `create_opportunity(p_data)` | Usuário | Publica com endereço privado e fotos |
+| `update_opportunity`, `cancel_opportunity` | Dono | Edita ou encerra |
+| `submit_proposal(...)`, `withdraw_proposal` | Profissional | Envia, edita (`p_replace`) ou retira |
+| `accept_proposal(p_proposal_id, p_full_address, p_expected_price_minor)`, `reject_proposal` | Dono | Aceita e contrata, ou recusa |
+| `update_contract_status(p_contract_id, p_status)` | Partes | Inicia, conclui ou cancela |
+| `create_review(p_contract_id, p_rating, p_comment)` | Contratante | Avalia |
+| `create_report(...)` | Usuário | Denuncia |
+| `admin_overview`, `admin_resolve_report`, `admin_review_verification` | Admin | Moderação |
+
+Os campos de `p_data` estão nos comentários de `20261230000500_write_rpc.sql`. Para o app móvel: enviar `display_name` nos metadados do cadastro, recodificar fotos antes do upload e adicionar o deep link às Redirect URLs. Depois que houver app publicado, mudanças nas RPCs devem ser aditivas.
 
 ## 6. Segurança e privacidade
 
-- **Rotas protegidas:** o `proxy` do Next redireciona visitantes sem sessão, mas a autorização real acontece em cada caso de uso no servidor.
-- **Autorização por recurso:** toda leitura privada ou escrita confere dono, participação ou papel. Funções como `canViewAddress(user, opportunity)` ficam centralizadas e testadas.
-- **Defesa em profundidade:** Row Level Security ativo e acesso direto do navegador às tabelas bloqueado. A chave de serviço existe só no servidor.
-- **Validação:** esquemas Zod no servidor, limites de tamanho e lista explícita de campos aceitos e devolvidos.
-- **Localização:** `approx_location` é calculada uma vez no servidor, encaixando o ponto em uma grade de cerca de 500 m, e reutilizada. Sortear um novo desvio a cada consulta permitiria descobrir o ponto pela média. Distâncias públicas usam só o ponto aproximado.
-- **Contato e endereço:** liberados apenas às partes de uma contratação ativa, com registro de acesso. Textos públicos passam por filtro de telefone e e-mail.
-- **Documentos:** bucket privado, links assinados de curta duração e exclusão do arquivo após o prazo de retenção, mantendo só o resultado.
-- **Uploads:** checagem do tipo real, limite de tamanho, recodificação e remoção de EXIF.
-- **Abuso:** limite de tentativas em login, publicações, propostas e denúncias; captcha no cadastro se necessário.
-- **Administração:** papel concedido manualmente, autenticação em dois fatores e auditoria.
-- **Aplicação web:** cookies `httpOnly` e `secure`, cabeçalhos CSP e HSTS, segredos em variáveis de ambiente.
-- **LGPD:** política de privacidade, registro de consentimento, exportação e exclusão ou anonimização da conta.
+### Banco
 
-### Matriz de permissões
+- RLS ativo em todas as tabelas. Permissões padrão são revogadas e cada acesso é concedido explicitamente.
+- Não há `INSERT` nem `DELETE` direto para usuários. `UPDATE` direto só existe em colunas específicas de `profiles`, `profile_private`, `professional_profiles`, `opportunity_private` e `reviews`. O restante passa por funções `SECURITY DEFINER` com `search_path` vazio, que conferem o usuário.
+- Visitantes executam apenas as cinco consultas públicas.
+- `opportunities.client_id` e `reviews.reviewer_id` ficam fora da leitura direta, e o nome do contratante aparece abreviado.
+- `admin_users` nega todo acesso pela API. Metadados do cadastro nunca concedem papéis.
 
-| Ação | Visitante | Cliente dono | Profissional | Moderador | Admin |
-| --- | --- | --- | --- | --- | --- |
-| Ver perfis, avaliações e oportunidades abertas | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Editar oportunidade | | ✓ | | | ✓ |
-| Enviar proposta | | | ✓ | | |
-| Ver e aceitar propostas recebidas | | ✓ | | | |
-| Ver endereço completo | | ✓ | se contratado | | auditado |
-| Avaliar | | ✓ após concluir | | | |
-| Moderar conteúdo | | | | ✓ | ✓ |
-| Gerir categorias e papéis | | | | | ✓ |
+| Dados | Leitura | Escrita |
+| --- | --- | --- |
+| Catálogo e localidades | Pública | Só pelo painel do banco |
+| `profiles` | Dono, admin e público se for profissional publicado | Dono (nome e foto) |
+| `profile_private` | Dono; telefone à outra parte via RPC durante contratação ativa | Dono |
+| Perfil profissional e anexos | Pública se publicado; dono e admin | Dono |
+| `verification_requests` | Dono e admin | RPC |
+| `opportunities` e fotos | Pública se aberta; dono, participantes e admin | Dono via RPC |
+| `opportunity_private` | Dono e profissional com contratação ativa | Dono |
+| `proposals` | Autor, dono da oportunidade e admin | Autor e dono via RPC |
+| `contracts`, `contract_events` | Partes e admin | Partes via RPC |
+| `reviews` | Pública se visível | Autor |
+| `reports` | Autor e admin | RPC |
+| `audit_logs` | Admin | Funções internas |
+
+### Arquivos
+
+| Bucket | Acesso | Limite | Tipos | Cota por usuário |
+| --- | --- | --- | --- | --- |
+| `avatars` | Público por URL | 2 MB | JPG, PNG, WebP | 10 |
+| `portfolio` | Público por URL | 5 MB | JPG, PNG, WebP | 30 |
+| `opportunity-photos` | Público por URL | 5 MB | JPG, PNG, WebP | 200 |
+| `identity-documents` | Privado: dono e admin | 5 MB | JPG, PNG, WebP, PDF | 5 |
+
+O caminho é `<user_id>/<uuid>.<ext>`. Só o dono envia, lista e apaga; arquivos em uso não podem ser apagados e nenhum pode ser sobrescrito. O admin vê documentos por link assinado de 5 minutos. Fotos de anúncios encerrados continuam acessíveis a quem já tiver a URL.
+
+No site, o navegador reduz e recodifica a imagem, e `/api/upload` confere origem, sessão, tamanho e o tipo real do arquivo e remove metadados das imagens públicas. Uploads diretos ao Storage, como os de um app, passam só pelas regras do bucket.
+
+### Aplicação
+
+- Sessão em cookies `httpOnly`, `SameSite=Lax` e `Secure` em https.
+- O `proxy` desvia visitantes de `/conta`, `/publicar`, `/admin`, `/redefinir-senha` e da edição de anúncios. Cada página e cada Server Action validam o usuário no Supabase Auth.
+- Entradas validadas com Zod no servidor; redirecionamentos após login aceitam só caminhos internos.
+- O site não usa chave de serviço e recusa uma chave secreta configurada por engano.
+- Limites diários de publicação, propostas e denúncias no banco; limites de login no Supabase Auth.
+
+Pendências para produção estão listadas em [SUPABASE.md](./SUPABASE.md).
 
 ## 7. Preparação para monetização
 
-Nada de cobrança entra na v1. Para não reescrever o sistema depois:
+Nada de cobrança entra nesta fase. Para não reescrever o sistema depois:
 
-- Um módulo `entitlements` responde perguntas como `can(user, "enviar_proposta")`. Na v1 ele sempre permite.
-- A ordenação de resultados fica em um único ponto, onde destaques patrocinados poderão entrar identificados.
-- `hirings.agreed_price_cents` já registra o valor combinado, base para comissões futuras.
+- O envio de propostas passa por uma única função (`submit_proposal`), onde limites ou créditos poderão ser verificados.
+- A ordenação fica em `search_professionals`, onde destaques patrocinados poderão entrar identificados.
+- `contracts.agreed_price_minor` registra o valor combinado, base para comissões futuras.
 
-Tabelas futuras, criadas só quando necessárias: `plans`, `subscriptions`, `credit_ledger` (livro-razão imutável), `promotions`, `payments` e `payment_events` (webhooks idempotentes).
-
-Consultas públicas de profissionais, avaliações e reputação não chamam `entitlements`. Um teste automatizado deve garantir que continuem acessíveis a visitantes.
+Tabelas futuras, criadas só quando necessárias: `plans`, `subscriptions`, `credit_ledger`, `promotions`, `payments` e `payment_events`. Consultas públicas de profissionais e avaliações devem continuar livres.
 
 ## 8. Evolução
 
-- Paginação por cursor e busca por área visível do mapa, com agrupamento de marcadores.
-- Tarefas assíncronas (e-mails, expiração) por fila em tabela no próprio Postgres antes de adotar um serviço dedicado.
-- `cities` já permite expandir para Aparecida de Goiânia e outras cidades.
-- Route Handlers versionados (`/api/v1`) sobre os mesmos serviços, caso surja um aplicativo móvel.
-- CI com lint, checagem de tipos, testes e build; testes de integração para permissões; monitoramento de erros.
+- Conectar o app móvel às mesmas RPCs e extrair tipos e traduções de erro para um pacote compartilhado.
+- Tabela `notifications` alimentada na mesma transação dos eventos, com envio por fila.
+- Seletor de cidade, tradução da interface e faixas de orçamento por moeda. Hoje os rótulos de filtro e o prefixo dos campos de valor estão em reais.
+- Paginação na interface, busca por área visível do mapa e agrupamento de marcadores.
+- Cache das páginas públicas.
+- CI com lint, checagem de tipos, testes e build, incluindo os testes de banco.
