@@ -41,3 +41,7 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# supabase cli (estado local)
+supabase/.temp
+supabase/.branches
