@@ -2,6 +2,150 @@
 
 Versão 1.0, dezembro de 2026. Requisitos em [PRD.md](./PRD.md).
 
+## Arquitetura do aplicativo móvel
+
+> Esta seção descreve a arquitetura com o app como produto principal. Onde houver divergência com as seções numeradas abaixo, vale o que está aqui, em especial quanto ao monólito único (seção 2), ao bloqueio de acesso direto às tabelas (seção 6) e à API `/api/v1` citada na seção 8. Os nomes finais de tabelas e funções seguem as migrações do backend Supabase.
+
+### Visão geral
+
+```mermaid
+flowchart TD
+  APP[App Android e iOS - React Native + Expo] --> SB
+  WEB[Site Next.js - vitrine pública e painel admin] --> SB
+  WEB -. links compartilhados .-> APP
+  subgraph SB[Supabase compartilhado]
+    AU[Auth]
+    API[API de dados com RLS e RPCs]
+    DB[(Postgres + PostGIS)]
+    ST[Storage]
+    FN[Edge Functions]
+    API --> DB
+  end
+  DB --> FN
+  FN --> PUSH[Expo Push Service]
+  PUSH --> FCM[FCM no Android / APNs no iOS]
+  FCM --> APP
+```
+
+O app concentra as funções de clientes e profissionais. O site Next.js serve páginas públicas indexáveis, links compartilháveis, páginas legais e o painel administrativo. Os dois acessam o mesmo projeto Supabase.
+
+### O protótipo do app
+
+O código fica em `marketplace/mobile/`, com dependências próprias. O `tsconfig.json` e o ESLint do Next ignoram essa pasta. Instruções de uso em [`marketplace/mobile/README.md`](../marketplace/mobile/README.md).
+
+```text
+marketplace/mobile/
+├── app.json, app.config.js   configuração nativa; o nome vem de ../src/config/brand.ts
+├── eas.json                  perfis de build: APK interno e AAB de produção
+├── assets/                   ícones e imagens de demonstração
+├── src/
+│   ├── app/                  rotas do Expo Router, com os mesmos caminhos do site
+│   ├── components/           interface, layout, mapa e componentes de cada fluxo
+│   ├── config/               marca e mercado inicial
+│   ├── data/                 contratos e implementação fictícia
+│   ├── domain/               tipos, regras, filtros, validação e formatação
+│   ├── lib/                  navegação, botão voltar, calendário e fotos
+│   ├── services/             escolha da fonte de dados, armazenamento e seletor de fotos
+│   └── theme/                cores, fontes e espaçamentos
+└── tests/
+```
+
+| Pacote | Uso | Licença |
+| --- | --- | --- |
+| expo 58, expo-router, react-native 0.88 | Base do app e navegação | MIT |
+| expo-image, expo-image-picker, expo-image-manipulator, expo-file-system | Imagens, seleção de fotos e armazenamento local | MIT |
+| react-native-svg, lucide-react-native | Ícones | MIT / ISC |
+| @expo-google-fonts/plus-jakarta-sans | Fonte | MIT / OFL |
+| zod 4, vitest 5 | Validação e testes | MIT |
+
+- **Código reaproveitado.** `domain/`, `data/`, testes e imagens são cópias do protótipo web. A cópia mantém o app independente enquanto o backend é integrado ao Next.js. Quando o esquema do banco estabilizar, vale extrair tipos gerados e validações para um pacote compartilhado simples.
+- **Camada de dados substituível.** As telas usam `CatalogRepository` e `ActivityRepository`. A implementação é escolhida em `src/services/index.ts`.
+- **Persistência local.** As ações da demonstração ficam em arquivo no aparelho, evitando o limite de tamanho do AsyncStorage com fotos.
+- **Navegação.** Abas nativas (`NativeTabs`) no Android e no iOS. A versão web do Expo usa abas próprias e serve só para pré-visualização. O voltar do Android fecha folhas e o resumo do mapa antes de sair da tela.
+- **Teclado e áreas seguras.** A faixa de demonstração cobre a barra de status, e os formulários reservam espaço medindo a sobreposição real do teclado.
+- **Fotos.** Seletor do sistema, sem permissão ampla de galeria, câmera ou microfone. As imagens são reduzidas e recodificadas em JPEG, o que descarta metadados.
+- **Mercados.** `Market` reúne cidade, estado, país, idioma, moeda, fuso e área do mapa, e chega por `getMarket()`. Goiânia aparece só na configuração inicial e nos dados fictícios. Para outros países ainda faltam tradução dos textos, faixas de orçamento e limites por moeda, leitura de valores em outros formatos e regras locais de telefone.
+
+### Backend compartilhado com o Supabase
+
+A API compartilhada é a do próprio Supabase. O app usa `@supabase/supabase-js` com a URL do projeto e a chave pública (publishable/anon). A chave `service_role` ou secreta nunca entra no app, porque qualquer valor `EXPO_PUBLIC_*` pode ser extraído do pacote.
+
+| Necessidade | Mecanismo |
+| --- | --- |
+| Contas | Supabase Auth, as mesmas contas do site. Sessão persistida no aparelho, de preferência cifrada com chave no `expo-secure-store`, e renovação pausada em segundo plano. Links de confirmação e recuperação voltam ao app por deep link |
+| Leitura e escrita simples | API de dados do Supabase protegida por RLS em todas as tabelas |
+| Regras transacionais | RPCs no Postgres para publicar, enviar e aceitar propostas, mudar status, avaliar, denunciar e buscar por raio com PostGIS |
+| Fotos | Upload direto ao Supabase Storage, em pastas por usuário, com políticas de acesso e limites de tipo e tamanho. Documentos ficam em bucket privado |
+| Operações privilegiadas | Edge Functions para excluir conta, enviar push e outras tarefas que exigem segredo |
+
+Regras que precisam valer para os dois clientes ficam no banco (restrições, RLS, gatilhos e RPCs). Regras implementadas apenas em Server Actions do Next.js não protegem o app. A validação Zod no app serve para dar retorno imediato.
+
+Para conectar o app: criar `src/services/supabase/` implementando os contratos, adicionar as telas de login e perfil, passar filtros e paginação para as consultas, enviar fotos como arquivo e manter a implementação fictícia como modo de demonstração.
+
+Como versões antigas do app continuam em uso, mudanças em tabelas, views e RPCs devem ser aditivas. Mudanças incompatíveis ganham uma nova função, e uma configuração remota de versão mínima permite pedir atualização.
+
+### Links compartilhados
+
+As rotas do app repetem as do site (`/profissionais/[id]`, `/oportunidades/[id]`). Com o domínio definitivo, Android App Links (`/.well-known/assetlinks.json`) e, depois, Universal Links no iOS abrem esses endereços direto no app. Sem o app, o site mostra a página e um convite para instalar.
+
+### Notificações push
+
+1. O app pede permissão em contexto (obrigatória a partir do Android 13), cria canais por tipo de aviso e obtém o token com `expo-notifications`.
+2. O token é gravado em uma tabela de dispositivos (`user_id`, `token`, `platform`, `last_seen_at`) protegida por RLS e removido no logout.
+3. Eventos de negócio gravam uma linha em `notifications` na mesma transação.
+4. Uma Edge Function, acionada por webhook ou fila, envia ao [Expo Push Service](https://docs.expo.dev/push-notifications/faq/), confere os recibos e apaga tokens inválidos.
+5. O toque na notificação abre a rota correspondente. O texto não inclui endereço, telefone nem outros dados sensíveis.
+
+O serviço é gratuito, aceita 600 envios por segundo por projeto e entrega pelo menos uma vez, então o envio deve evitar duplicatas. No Android é preciso um projeto Firebase com credenciais FCM V1; no iOS, uma chave APNs. Push exige um build de desenvolvimento, pois não funciona no Expo Go.
+
+### Mapa
+
+O protótipo usa um mapa de blocos feito com componentes do React Native e imagens do OpenStreetMap. Ele funciona no Expo Go, em builds Android e iOS e na web, sem chave. Envia um User-Agent próprio, guarda blocos em cache e mostra a atribuição. A [política do OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) permite bloquear uso intenso sem aviso, por isso essa solução fica restrita ao protótipo.
+
+As telas dependem só do contrato `MapViewProps`. Para trocar, cria-se um adaptador em `src/components/map/providers/` e registra-se em `map-view.tsx`.
+
+| Opção para produção | Custo | O que exige |
+| --- | --- | --- |
+| MapLibre React Native + [OpenFreeMap](https://openfreemap.org/) (recomendada) | Gratuito, sem chave, uso comercial permitido, sem SLA | Build de desenvolvimento, pois não roda no Expo Go. Mesma escolha prevista para o site |
+| Google Maps com `react-native-maps` ou `expo-maps` | [Maps SDK móvel](https://developers.google.com/maps/billing-and-pricing/pricing) com uso ilimitado sem custo; geocodificação e busca de lugares são cobradas | Projeto no Google Cloud com faturamento ativo e chave restrita ao pacote e ao SHA-1 do app |
+| Provedor de blocos raster (ex.: MapTiler) | Plano pago para uso comercial | Apenas trocar `EXPO_PUBLIC_MAP_TILE_URL` e a atribuição |
+
+Em produção, buscar oportunidades pela área visível e agrupar marcadores.
+
+### Builds e distribuição
+
+`eas.json` define `preview` (APK para instalação direta) e `production` (AAB com incremento automático de versão). O envio padrão vai para a faixa de teste interno. As pastas nativas são geradas no build e não entram no git. O identificador `br.com.marketplaceservicos.app` é provisório e deve ser definido antes do primeiro envio à loja. A [verificação de desenvolvedores Android](https://developer.android.com/developer-verification) começou no Brasil em setembro de 2026 pelas lojas participantes e será ampliada em 2027, o que pode afetar a distribuição de APKs fora da loja.
+
+### Custos adicionais
+
+Valores oficiais de 30 de dezembro de 2026, somados à tabela da seção 4.
+
+| Item | Desenvolvimento e piloto | Crescimento |
+| --- | --- | --- |
+| [Google Play](https://support.google.com/googleplay/android-developer/answer/6112435) | US$ 25 uma vez | – |
+| [Expo Services](https://expo.dev/pricing) | US$ 0 (Free: 15 builds Android/mês, 1.000 usuários/mês em atualizações) | US$ 19/mês + uso (Starter) ou US$ 199/mês + uso (Production) |
+| Push (Expo e FCM) | US$ 0 | US$ 0 |
+| Mapa | US$ 0 | US$ 0–30/mês |
+| [Apple Developer Program](https://developer.apple.com/programs/whats-included/) | – | US$ 99/ano quando o iOS for lançado |
+
+### Conformidade técnica com as lojas
+
+- Exclusão de conta por Edge Function que apaga ou anonimiza dados, arquivos e tokens, acionada pelo app e por uma página do site.
+- Tabelas para aceite versionado dos termos, denúncias e bloqueios entre usuários, com o bloqueio aplicado nas consultas.
+- Inventário de dados e de SDKs para preencher o formulário de segurança dos dados.
+- Permissões mínimas no manifesto. Localização do aparelho só se vier a ser necessária, pedida em contexto.
+- Para o iOS: conta Apple, testes em aparelho real, rótulos de privacidade e, se houver login social, uma opção de login equivalente aceita pela Apple.
+
+### Etapas técnicas
+
+1. Concluir o backend Supabase e estabilizar o contrato de tabelas e RPCs.
+2. Implementar os repositórios Supabase e a autenticação no app.
+3. Criar o build de desenvolvimento com push e o mapa de produção.
+4. Implementar exclusão de conta, denúncias, bloqueio e o painel administrativo.
+5. Publicar o AAB no teste interno e depois no teste fechado.
+6. Lançar no Android, ativar App Links e monitoramento de erros.
+7. Preparar e lançar o iOS.
+
 ## 1. Análise do repositório
 
 O repositório `cleaningcompany` contém um site institucional de uma empresa de limpeza em Sydney, sem relação com este produto.

@@ -3,6 +3,83 @@
 Documento de requisitos do produto. Versão 1.0, dezembro de 2026.
 "Marketplace de Serviços" é um nome provisório. Os detalhes técnicos estão em [ARCHITECTURE.md](./ARCHITECTURE.md).
 
+## Estratégia mobile: o app como produto principal
+
+> Esta seção registra a decisão de lançar o produto como aplicativo móvel. Onde houver divergência com as seções numeradas abaixo, vale o que está aqui. Isso inclui a exclusão de aplicativos nativos na seção 1, a linha "Dispositivo principal" da seção 2 e as etapas da seção 9.
+
+### Canais e ordem de lançamento
+
+| Canal | Papel | Quando |
+| --- | --- | --- |
+| App Android | Produto principal, com todas as funções de clientes e profissionais | Primeiro lançamento, na Google Play Store |
+| App iOS | Mesmo código e mesmas funções do Android | Depois que o Android estiver validado |
+| Site público | Vitrine com profissionais e categorias, páginas indexáveis (SEO) e links compartilháveis que levam ao app. Também hospeda a política de privacidade, os termos e a página de exclusão de conta | Junto com o lançamento |
+| Painel administrativo | Moderação, verificação, denúncias e gestão, somente na web | Antes do teste fechado |
+
+App e site usam o mesmo backend (Supabase) e as mesmas contas. O protótipo web atual continua funcionando com todas as telas até a adaptação para vitrine.
+
+### Requisitos adicionais do app
+
+- RF28. Navegação inferior nativa, respeito ao botão voltar do Android, às áreas seguras da tela e ao teclado.
+- RF29. Notificações push para nova proposta, proposta aceita ou recusada e mudança de status, complementando os e-mails do RF22. A permissão é pedida em contexto, por exemplo depois da primeira publicação ou proposta, e o usuário pode desativar cada tipo de aviso.
+- RF30. Links compartilhados de perfis e oportunidades abrem no app quando ele está instalado e no site nos demais casos.
+- RF31. Exclusão de conta dentro do app e por uma página pública no site.
+- RF32. Aceite dos termos de uso antes de publicar qualquer conteúdo, denúncia de conteúdo e de usuários dentro do app e bloqueio de usuários.
+- RF33. Cidade, país, idioma e moeda vêm da configuração do mercado atendido. O lançamento é em Goiânia, com expansão prevista para outras cidades do Brasil e, depois, outros países.
+
+### Requisitos da Google Play Store
+
+Conferidos na documentação oficial do Google em 30 de dezembro de 2026.
+
+| Tema | Exigência | O que o projeto precisa fazer |
+| --- | --- | --- |
+| [Conta de desenvolvedor](https://support.google.com/googleplay/android-developer/answer/6112435) | Ter 18 anos ou mais, pagar taxa única de US$ 25 e verificar a identidade. Conta pessoal exige também confirmar acesso a um aparelho Android pelo app Play Console | Escolher entre conta pessoal e [conta de organização](https://support.google.com/googleplay/android-developer/answer/13628312), que pede número D-U-N-S (gratuito). Na conta pessoal, o Google exibe nome legal, país e e-mail, e o endereço completo se houver monetização |
+| [Teste fechado](https://support.google.com/googleplay/android-developer/answer/14151465) | Contas pessoais criadas após 13/11/2023 precisam de pelo menos 12 testadores inscritos continuamente por 14 dias antes de pedir acesso à produção. A análise costuma levar até 7 dias | Recrutar mais de 12 testadores entre clientes e profissionais do piloto e registrar o retorno recebido |
+| [Segurança dos dados](https://support.google.com/googleplay/android-developer/answer/10787469) | Formulário obrigatório desde o teste fechado, declarando dados coletados, compartilhados e práticas de segurança, inclusive de bibliotecas de terceiros | Declarar nome, e-mail, telefone, endereço, localização aproximada, fotos, conteúdo do usuário, documentos de verificação e identificadores de push |
+| [Exclusão de conta](https://support.google.com/googleplay/android-developer/answer/13327111) | Caminho dentro do app e link web para pedir a exclusão da conta e dos dados associados. Retenções legítimas devem ser informadas | Implementar o RF31 e informar o link no formulário de segurança dos dados |
+| [Política de privacidade](https://support.google.com/googleplay/android-developer/answer/10144311) | Link na ficha da loja e dentro do app, em URL pública, sem bloqueio geográfico e fora de PDF | Publicar a política no site e ligá-la nas configurações do app |
+| [Conteúdo gerado por usuários](https://support.google.com/googleplay/android-developer/answer/9876937) | Aceite dos termos antes de publicar, regras sobre conteúdo proibido, moderação contínua e sistema no app para denunciar e bloquear conteúdo e usuários | Implementar RF25, RF26 e RF32 antes do teste fechado |
+| [Fotos](https://support.google.com/googleplay/android-developer/answer/14115180) | Acesso amplo à galeria só quando o seletor do sistema não basta | Manter o seletor de fotos do sistema, já usado no protótipo |
+| [Nível de API](https://support.google.com/googleplay/android-developer/answer/11926878) | Desde 31/08/2026, apps novos devem ter como alvo o Android 16 (API 36) ou superior | Manter o Expo SDK atualizado; o SDK 58 já mira a API 36 |
+
+Também são necessários classificação indicativa, definição de público-alvo, ficha da loja com ícone e capturas e credenciais de teste para a equipe de revisão do Google.
+
+**Monetização futura:** pela [política de pagamentos](https://support.google.com/googleplay/android-developer/answer/9858738), serviços físicos não usam o faturamento do Google Play. Já assinaturas, créditos e recursos digitais vendidos dentro do app tendem a exigi-lo. Reavaliar o enquadramento e as taxas antes de cobrar.
+
+### Custos do app
+
+Valores oficiais consultados em 30 de dezembro de 2026, em dólar e sem impostos. Somam-se aos custos de backend e hospedagem da arquitetura.
+
+| Item | Custo |
+| --- | --- |
+| [Google Play Console](https://support.google.com/googleplay/android-developer/answer/6112435) | US$ 25, pagamento único |
+| [Expo Services](https://expo.dev/pricing) (antigo EAS), plano Free | US$ 0: até 15 builds Android e 15 iOS por mês, fila de baixa prioridade, envio às lojas e atualizações para 1.000 usuários ativos/mês |
+| Expo Services, plano Starter (opcional) | US$ 19/mês mais uso adicional, com US$ 45 de crédito de build e 3.000 usuários ativos/mês em atualizações |
+| [Notificações push pelo Expo](https://docs.expo.dev/push-notifications/faq/) | Sem custo |
+| [Apple Developer Program](https://developer.apple.com/programs/whats-included/) (futuro) | US$ 99 por ano, ou o valor em moeda local |
+
+O custo obrigatório para chegar à Play Store é de US$ 25. O plano gratuito do Expo atende o desenvolvimento e o piloto.
+
+### Etapas revisadas
+
+| Etapa | Conteúdo |
+| --- | --- |
+| 1. Protótipos | Protótipo web e protótipo do app em React Native e Expo, com dados fictícios |
+| 2. Backend compartilhado | Supabase Auth, Postgres/PostGIS, Storage e regras de acesso, em desenvolvimento junto ao site |
+| 3. App conectado | Login, perfil profissional, publicação, propostas, contratação e avaliações no app, usando o mesmo Supabase |
+| 4. Confiança e conformidade | Push, denúncias, bloqueio, exclusão de conta, verificação, painel administrativo, mapa de produção e páginas legais |
+| 5. Teste fechado | Conta na Play Store, ficha da loja, formulários e teste com pelo menos 12 pessoas por 14 dias |
+| 6. Lançamento Android | Acesso à produção e piloto em Goiânia, com o site como vitrine |
+| 7. iOS | Conta Apple, testes no TestFlight e envio à App Store |
+| 8. Expansão | Outras cidades do Brasil e, depois, outros países |
+
+### Riscos do lançamento mobile
+
+- O identificador do pacote Android (`android.package`) não pode mudar depois da publicação. Defini-lo junto com o nome da marca.
+- O teste fechado atrasa se testadores desistirem. Convidar uma margem extra.
+- Versões antigas do app continuam instaladas, então o backend precisa manter compatibilidade e permitir exigir atualização.
+- Instalar um app é uma barreira maior que abrir um site. A vitrine web e a navegação sem login reduzem esse atrito.
+
 ## 1. Visão
 
 Conectar moradores de Goiânia - GO que precisam de serviços residenciais a profissionais autônomos que procuram trabalho perto de onde estão. A plataforma reúne oportunidades no mapa, perfis com portfólio, propostas comparáveis e avaliações ligadas a serviços realmente concluídos.
