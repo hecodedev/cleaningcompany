@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronRight, Star, type LucideIcon } from "lucide-react";
+import { ChevronRight, Star, UserRound, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatRating, plural } from "@/domain/format";
 
@@ -80,6 +80,13 @@ export function EmptyState({ icon: Icon, title, description, action, compact }: 
 
 /** Imagem que preenche o contêiner pai (que precisa ser `relative`). */
 export function Photo({ src, alt, sizes, preload, className = "" }: { src: string; alt: string; sizes: string; preload?: boolean; className?: string }) {
+  if (!src) {
+    return (
+      <span role={alt ? "img" : undefined} aria-label={alt || undefined} className="absolute inset-0 grid place-items-center bg-brand-100 text-brand-500">
+        <UserRound className="size-1/3 max-h-24 max-w-24" aria-hidden />
+      </span>
+    );
+  }
   return (
     <Image
       src={src}
@@ -87,7 +94,7 @@ export function Photo({ src, alt, sizes, preload, className = "" }: { src: strin
       fill
       sizes={sizes}
       preload={preload}
-      unoptimized={src.startsWith("data:")}
+      unoptimized={!src.startsWith("/")}
       className={`object-cover ${className}`}
     />
   );
@@ -110,4 +117,12 @@ export function chipClass(active: boolean) {
   return `inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition active:scale-[0.97] ${
     active ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-white text-muted hover:border-brand-200 hover:text-ink"
   }`;
+}
+
+export function Notice({ tone = "success", children }: { tone?: "success" | "danger" | "brand" | "warning"; children: ReactNode }) {
+  return (
+    <div role={tone === "danger" ? "alert" : "status"} className={`rounded-2xl px-4 py-3 text-sm font-medium ${tones[tone]}`}>
+      {children}
+    </div>
+  );
 }

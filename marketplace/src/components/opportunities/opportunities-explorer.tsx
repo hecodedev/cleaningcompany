@@ -4,8 +4,11 @@ import { List, Map as MapIcon, SearchX, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CategoryChips } from "@/components/category-chips";
 import { PageHeader } from "@/components/layout/page-header";
-import { useActivity } from "@/components/providers";
-import { Button } from "@/components/ui/button";
+import { SearchError } from "@/components/live/search-error";
+import { useSearch } from "@/components/live/use-search";
+import { useActivity, useSession } from "@/components/providers";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { searchOpportunitiesAction } from "@/server/actions";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { chipClass, EmptyState } from "@/components/ui/primitives";
@@ -41,19 +44,25 @@ export function OpportunitiesExplorer({ opportunities, categories, neighborhoods
   };
   const { categoryId, maxDistanceKm, budget, withinDays } = filters;
 
+  const { live } = useSession();
+  const filtered = Boolean(categoryId || maxDistanceKm || budget || withinDays);
+  // No modo real, filtros e raio são aplicados no banco (PostGIS).
+  const search = useSearch({ originId: origin.id, ...filters }, live && filtered, opportunities, searchOpportunitiesAction);
+  const source = search.data;
+
   const results = useMemo(() => {
-    const all = withDistance(mergeOpportunities(opportunities, state), origin.center);
-    const filtered = filterOpportunities(all, { categoryId, maxDistanceKm, budget, withinDays }, today);
+    const all = withDistance(mergeOpportunities(source, state), origin.center);
+    const filtered = live ? all : filterOpportunities(all, { categoryId, maxDistanceKm, budget, withinDays }, today);
     return sort === "perto"
       ? filtered.sort((a, b) => a.distanceKm - b.distanceKm)
       : filtered.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-  }, [opportunities, state, origin, categoryId, maxDistanceKm, budget, withinDays, today, sort]);
+  }, [source, live, state, origin, categoryId, maxDistanceKm, budget, withinDays, today, sort]);
 
   const byId = new Map(categories.map((c) => [c.id, c]));
   const extraCount = [maxDistanceKm, budget, withinDays].filter(Boolean).length;
   const anyFilter = extraCount > 0 || Boolean(categoryId);
   const clear = () => update({ categoria: null, distancia: null, orcamento: null, data: null });
-  const countLabel = plural(results.length, "oportunidade", "oportunidades");
+  const countLabel = search.loading ? "Buscando…" : plural(results.length, "oportunidade", "oportunidades");
 
   const groups = [
     { key: "distancia", label: "Distância máxima", value: maxDistanceKm ? String(maxDistanceKm) : "", options: distanceOptions.map((d) => ({ id: String(d), label: `Até ${d} km` })) },
@@ -64,7 +73,11 @@ export function OpportunitiesExplorer({ opportunities, categories, neighborhoods
   const originOptions = neighborhoods.map((n) => <option key={n.id} value={n.id}>{n.name}</option>);
   const setOrigin = (id: string) => update({ local: id === defaultOrigin.id ? null : id });
 
-  const empty = (compact?: boolean) => (
+  const empty = (compact?: boolean) => live && !anyFilter ? (
+    <EmptyState compact={compact} icon={SearchX} title="Nenhuma oportunidade aberta"
+      description="Ainda não há serviços publicados na sua região."
+      action={<ButtonLink href="/publicar">Publicar serviço</ButtonLink>} />
+  ) : (
     <EmptyState
       compact={compact}
       icon={SearchX}
@@ -138,14 +151,14 @@ export function OpportunitiesExplorer({ opportunities, categories, neighborhoods
         </div>
       </div>
 
-      {view === "mapa" ? (
+      {search.error ? <SearchError message={search.error} retry={search.retry} /> : view === "mapa" ? (
         <OpportunityMap
           opportunities={results}
           categories={categories}
           origin={origin.center}
           radiusKm={maxDistanceKm}
           className="h-[max(24rem,calc(100dvh-25rem))] lg:h-[36rem]"
-          empty={empty(true)}
+          empty={search.loading ? undefined : empty(true)}
         />
       ) : results.length ? (
         <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
@@ -153,6 +166,8 @@ export function OpportunitiesExplorer({ opportunities, categories, neighborhoods
             <li key={o.id}><OpportunityCard opportunity={o} category={byId.get(o.categoryId)!} today={today} /></li>
           ))}
         </ul>
+      ) : search.loading ? (
+        <div className="card h-40 animate-pulse" aria-label="Carregando" />
       ) : (
         empty()
       )}

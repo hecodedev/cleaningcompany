@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { CategoryTag } from "@/components/category-icon";
 import { MapView } from "@/components/map/map-view";
 import type { MapMarker } from "@/components/map/types";
+import { useSession } from "@/components/providers";
 import { ButtonLink } from "@/components/ui/button";
 import type { OpportunityWithDistance } from "@/domain/filters";
 import { formatBudget, formatDate, formatDistance } from "@/domain/format";
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export function OpportunityMap({ opportunities, categories, origin, radiusKm, className, preview, empty }: Props) {
+  const { city } = useSession();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
@@ -41,7 +43,7 @@ export function OpportunityMap({ opportunities, categories, origin, radiusKm, cl
     <div className={`relative isolate overflow-hidden rounded-3xl shadow-card ${className}`}>
       <MapView
         className="size-full"
-        label="Mapa de oportunidades em Goiânia"
+        label={`Mapa de oportunidades em ${city}`}
         center={origin}
         zoom={12.5}
         origin={origin}

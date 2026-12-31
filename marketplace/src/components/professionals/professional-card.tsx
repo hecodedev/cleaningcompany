@@ -17,7 +17,7 @@ export function AvailabilityBadge({ status }: { status: AvailabilityStatus }) {
 export function Price({ pro }: { pro: Pick<ProfessionalSummary, "referencePrice"> }) {
   return (
     <span className="whitespace-nowrap">
-      <span className="text-base font-extrabold">{formatMoney(pro.referencePrice.amount)}</span>
+      <span className="text-base font-extrabold">{formatMoney(pro.referencePrice.amount, pro.referencePrice.currency)}</span>
       <span className="text-xs text-muted">/{billingLabels[pro.referencePrice.model]}</span>
     </span>
   );

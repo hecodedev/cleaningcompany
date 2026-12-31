@@ -2,7 +2,8 @@
 
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { activity } from "@/data/client";
+import { brand, cityLabel } from "@/config/brand";
+import { activityFor } from "@/data/client";
 import { emptyActivity, type ActivityRepository } from "@/data/contracts";
 import type { ActivityState } from "@/domain/types";
 
@@ -13,14 +14,26 @@ interface ActivityContextValue {
   run: <T>(action: (repo: ActivityRepository) => Promise<T>) => Promise<T>;
 }
 
+export interface AppSession {
+  live: boolean;
+  city: string;
+  cityLabel: string;
+  user: { name: string; avatar: string | null; isProfessional: boolean } | null;
+}
+
+const demoSession: AppSession = { live: false, city: brand.city, cityLabel, user: null };
+const SessionContext = createContext<AppSession>(demoSession);
+export const useSession = () => useContext(SessionContext);
+
 type Toast = { id: number; message: string; tone: "success" | "error" };
 
 const ActivityContext = createContext<ActivityContextValue | null>(null);
 const ToastContext = createContext<(message: string, tone?: Toast["tone"]) => void>(() => {});
 
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({ children, session = demoSession }: { children: ReactNode; session?: AppSession }) {
+  const activity = activityFor(session.live);
   const [state, setState] = useState<ActivityState>(emptyActivity);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(session.live);
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -33,13 +46,13 @@ export function Providers({ children }: { children: ReactNode }) {
     refresh();
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
-  }, []);
+  }, [activity]);
 
   const run = useCallback(async <T,>(action: (repo: ActivityRepository) => Promise<T>) => {
     const result = await action(activity);
     setState(await activity.load());
     return result;
-  }, []);
+  }, [activity]);
 
   const notify = useCallback((message: string, tone: Toast["tone"] = "success") => {
     clearTimeout(timer.current);
@@ -50,6 +63,7 @@ export function Providers({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ state, ready, run }), [state, ready, run]);
 
   return (
+    <SessionContext.Provider value={session}>
     <ActivityContext.Provider value={value}>
       <ToastContext.Provider value={notify}>
         {children}
@@ -67,6 +81,7 @@ export function Providers({ children }: { children: ReactNode }) {
         </div>
       </ToastContext.Provider>
     </ActivityContext.Provider>
+    </SessionContext.Provider>
   );
 }
 

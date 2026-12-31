@@ -9,11 +9,11 @@ import type {
   ReferencePrice,
 } from "./types";
 
-export function formatMoney(cents: Cents): string {
+export function formatMoney(cents: Cents, currency: string = brand.currency): string {
   const hasCents = cents % 100 !== 0;
   return new Intl.NumberFormat(brand.locale, {
     style: "currency",
-    currency: brand.currency,
+    currency,
     minimumFractionDigits: hasCents ? 2 : 0,
     maximumFractionDigits: 2,
   }).format(cents / 100);
@@ -21,8 +21,8 @@ export function formatMoney(cents: Cents): string {
 
 export function formatBudget(budget: Budget): string {
   if (budget.type === "orcamento") return "A combinar";
-  if (budget.min === budget.max) return formatMoney(budget.min);
-  return `${formatMoney(budget.min)} – ${formatMoney(budget.max)}`;
+  if (budget.min === budget.max) return formatMoney(budget.min, budget.currency);
+  return `${formatMoney(budget.min, budget.currency)} – ${formatMoney(budget.max, budget.currency)}`;
 }
 
 export const billingLabels: Record<BillingModel, string> = {
@@ -32,7 +32,7 @@ export const billingLabels: Record<BillingModel, string> = {
 };
 
 export function formatPrice(price: ReferencePrice): string {
-  return `${formatMoney(price.amount)}/${billingLabels[price.model]}`;
+  return `${formatMoney(price.amount, price.currency)}/${billingLabels[price.model]}`;
 }
 
 export function formatRating(rating: number): string {
@@ -47,14 +47,20 @@ export function formatDistance(km: number): string {
   return `${km.toLocaleString(brand.locale, { maximumFractionDigits: 1 })} km`;
 }
 
+/** Formata telefones brasileiros; outros formatos são mantidos. */
+export function formatPhone(phone: string): string {
+  const m = /^(?:\+55)?(\d{2})(\d{4,5})(\d{4})$/.exec(phone);
+  return m ? `${phone.startsWith("+") ? "+55 " : ""}(${m[1]}) ${m[2]}-${m[3]}` : phone;
+}
+
 export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
 /** Data de hoje no fuso da cidade atendida. */
-export function todayIso(now: Date = new Date()): IsoDate {
+export function todayIso(now: Date = new Date(), timeZone: string = brand.timeZone): IsoDate {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: brand.timeZone,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -110,6 +116,7 @@ export const statusLabels: Record<OpportunityStatus, string> = {
   contratada: "Profissional contratado",
   em_andamento: "Em andamento",
   concluida: "Concluído",
+  cancelada: "Cancelado",
 };
 
 /** Converte texto digitado ("1.250,50", "300") em centavos. */

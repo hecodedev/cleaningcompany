@@ -40,7 +40,7 @@ Uma mesma conta pode contratar e trabalhar.
 | Visitante | Buscar e ver profissionais, avaliações e oportunidades abertas |
 | Cliente | Publicar oportunidades, comparar e aceitar propostas, acompanhar a contratação e avaliar |
 | Profissional | Manter perfil, enviar e acompanhar propostas, receber avaliações |
-| Moderador | Analisar denúncias, verificações e conteúdo |
+| Moderador | Analisar denúncias, verificações e conteúdo (na Fase 2, acumulado pelo administrador) |
 | Administrador | Tudo do moderador, mais gestão de usuários, categorias e estatísticas |
 
 ## 3. Fluxos principais
@@ -105,19 +105,33 @@ flowchart LR
 
 ### 3.5 Estados
 
+Cada vaga preenchida gera uma contratação independente.
+
 ```mermaid
 stateDiagram-v2
-  [*] --> Aberta
-  Aberta --> Contratada: proposta aceita
-  Aberta --> Cancelada
-  Aberta --> Expirada
-  Contratada --> EmAndamento
-  Contratada --> Cancelada
-  EmAndamento --> Concluida
-  Concluida --> [*]
+  [*] --> accepted: proposta aceita
+  accepted --> in_progress: qualquer parte inicia
+  in_progress --> completed: cliente conclui
+  accepted --> cancelled: qualquer parte cancela
+  in_progress --> cancelled: qualquer parte cancela
 ```
 
-Proposta: `enviada` → `aceita`, `recusada` ou `retirada`.
+O estado da oportunidade é derivado das contratações:
+
+```mermaid
+stateDiagram-v2
+  [*] --> open
+  open --> filled: todas as vagas preenchidas
+  open --> in_progress: vagas preenchidas e serviço iniciado
+  filled --> in_progress
+  filled --> open: contratação cancelada
+  in_progress --> open: contratação cancelada
+  in_progress --> completed: todas concluídas
+  open --> cancelled: dono encerra
+  open --> completed: dono encerra com serviço concluído
+```
+
+Proposta: `pending` → `accepted`, `rejected` ou `withdrawn`. Uma proposta pendente pode ser editada, e uma retirada pode ser reenviada. Uma proposta recusada é definitiva.
 
 ## 4. Requisitos funcionais
 
@@ -146,7 +160,7 @@ Proposta: `enviada` → `aceita`, `recusada` ou `retirada`.
 
 ### Propostas e contratação
 - RF16. Proposta com preço estimado, prazo de execução, data disponível, descrição e mensagem ao cliente.
-- RF17. Uma proposta ativa por profissional em cada oportunidade. Ninguém envia proposta para a própria oportunidade.
+- RF17. Uma proposta por profissional em cada oportunidade. Ninguém envia proposta para a própria oportunidade.
 - RF18. O profissional acompanha e pode retirar propostas pendentes.
 - RF19. O cliente compara propostas por preço, avaliação e data e acessa o perfil de cada profissional.
 - RF20. Ao aceitar, cria-se uma contratação. Quando as vagas se esgotam, as demais propostas são recusadas.
@@ -178,8 +192,8 @@ Proposta: `enviada` → `aceita`, `recusada` ou `retirada`.
 | Perfil profissional e avaliações | Sim | Sim | Sim | Sim |
 | Bairro e área aproximada | Sim | Sim | Sim | Sim |
 | Propostas recebidas | Não (só a contagem) | Só a própria | Sim | Sim |
-| Endereço completo e telefone | Não | Após a contratação | Sim | Quando necessário |
-| Documentos de verificação | Não | Não | Sim | Só na análise |
+| Endereço completo e telefone | Não | Durante a contratação ativa | Sim | Só pelo painel do banco |
+| Documentos de verificação | Não | Não | Sim | Sim, por link temporário |
 
 ## 6. Design
 
@@ -214,25 +228,46 @@ As metas abaixo são hipóteses iniciais para o piloto e devem ser revistas com 
 
 | Etapa | Conteúdo |
 | --- | --- |
-| 1. Protótipo (esta entrega) | Início, mapa e lista, detalhe da oportunidade com propostas simuladas, busca, perfil e publicação, com dados fictícios |
-| 2. Base real | Banco de dados, autenticação, perfis, publicação e upload de fotos |
-| 3. Contratação | Propostas, aceite, status, avaliações e e-mails |
-| 4. Confiança | Denúncias, verificação, moderação e painel administrativo |
+| 1. Protótipo (concluída) | Início, mapa e lista, detalhe da oportunidade com propostas simuladas, busca, perfil e publicação, com dados fictícios |
+| 2. Backend real (concluída) | Banco, autenticação, perfis, publicação, fotos, busca por raio, propostas, contratação, avaliações e moderação básica |
+| 3. Próxima etapa recomendada | Conectar o app móvel ao mesmo backend e criar notificações |
+| 4. Confiança e conformidade | Termos, LGPD, exclusão de conta, retenção de documentos, painel administrativo completo e segurança de produção |
 | 5. Piloto | Lançamento controlado em alguns bairros de Goiânia |
 
-### Simplificações do protótipo
+### Situação dos requisitos na Fase 2
+
+| Situação | Requisitos |
+| --- | --- |
+| Atendidos | RF02, RF04, RF05, RF08 a RF21, RF23, RF24, RF27 |
+| Parciais | RF01 (sem login Google), RF03 (só edição), RF06 (edição sem troca de fotos), RF25 (sem denúncia direta de usuário na interface), RF26 (só denúncias, verificações e estatísticas) |
+| Pendentes | RF07 (expiração automática), RF22 (avisos por e-mail) |
+
+### Regras definidas na Fase 2
+
+- O visitante que tenta publicar ou enviar proposta passa pelo login e volta à tela de origem.
+- O perfil profissional aceita até 5 categorias, 6 preços e 12 fotos, e pode atender bairros escolhidos ou a cidade inteira. Só perfis publicados enviam propostas.
+- O endereço completo é pedido no aceite, se não foi informado antes.
+- O aceite confere se o preço visto pelo cliente continua o mesmo.
+- Cancelar uma contratação devolve a vaga. Propostas recusadas automaticamente não voltam.
+- O autor pode editar a própria avaliação.
+- Textos públicos não aceitam telefone nem e-mail.
+- Limites por 24 horas: 10 oportunidades, 30 propostas e 10 denúncias por usuário.
+- A administração tem um único papel, concedido somente no banco.
+- O protótipo continua disponível como modo demonstração, separado dos dados reais.
+
+### Simplificações do modo demonstração
 
 - Não há login: o visitante age como um único usuário de demonstração que contrata e trabalha.
-- "Quero trabalhar" leva direto às oportunidades, pois o cadastro de perfil fica para a etapa 2.
+- "Quero trabalhar" leva direto às oportunidades.
 - "Pedir orçamento" no perfil abre a publicação com a categoria preenchida.
 - Cada oportunidade aceita uma única proposta, mesmo quando pede mais profissionais.
-- O envio de avaliações e as denúncias não foram implementados.
+- O envio de avaliações e as denúncias existem só no modo real.
 
 ## 10. Riscos e questões em aberto
 
 - **Partida a frio:** recrutar profissionais antes de atrair clientes e começar por poucas regiões.
 - **Negociação fora da plataforma:** aceitável na v1 gratuita; a reputação verificada é o incentivo para concluir por aqui.
 - **Nome definitivo** e domínio.
-- **Contato após o aceite:** definir se o telefone é compartilhado automaticamente ou com confirmação de cada parte.
-- **Vários profissionais:** decidir se cada vaga gera uma contratação independente (proposta atual) ou se um líder responde pela equipe.
+- **Contato após o aceite:** na Fase 2, o telefone cadastrado (opcional) é compartilhado automaticamente durante a contratação ativa.
+- **Vários profissionais:** na Fase 2, cada vaga gera uma contratação independente.
 - **Avaliação do cliente** pelo profissional: avaliar depois do piloto.

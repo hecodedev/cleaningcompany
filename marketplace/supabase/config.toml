@@ -1,0 +1,55 @@
+# Configuração opcional para rodar o Supabase localmente com a Supabase CLI.
+# Não é necessária para usar um projeto hospedado no plano gratuito.
+
+project_id = "marketplace-servicos"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[realtime]
+enabled = false
+
+[storage]
+enabled = true
+file_size_limit = "10MiB"
+
+[auth]
+enabled = true
+site_url = "http://localhost:3001"
+additional_redirect_urls = ["http://localhost:3001/**", "http://127.0.0.1:3001/**"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 8
+
+[auth.rate_limit]
+email_sent = 100
+sign_in_sign_ups = 200
+token_verifications = 100
+
+[auth.email]
+enable_confirmations = false
+max_frequency = "1s"
+
+[auth.email.template.confirmation]
+subject = "Confirme seu cadastro"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Redefina sua senha"
+content_path = "./supabase/templates/recovery.html"
+
+[analytics]
+enabled = false

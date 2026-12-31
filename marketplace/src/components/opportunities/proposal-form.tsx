@@ -1,11 +1,14 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { errorMessage, useActivity, useToast } from "@/components/providers";
+import { errorMessage, useActivity, useSession, useToast } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary, Field, fieldA11y, Input, MoneyInput, Select, Textarea } from "@/components/ui/field";
 import { addDays, formatBudget, todayIso } from "@/domain/format";
-import type { Opportunity } from "@/domain/types";
+import { Notice } from "@/components/ui/primitives";
+import { unwrap } from "@/data/client";
+import type { Opportunity, Proposal } from "@/domain/types";
+import { submitProposalAction } from "@/server/actions";
 import { durationOptions, validateProposal, type FieldErrors, type ProposalForm as Values } from "@/domain/validation";
 
 const labels = {
@@ -16,11 +19,15 @@ const labels = {
   message: "Mensagem para o cliente",
 };
 
-export function ProposalForm({ opportunity, onDone }: { opportunity: Opportunity; onDone: () => void }) {
+export function ProposalForm({ opportunity, onDone, initial }: { opportunity: Opportunity; onDone: () => void; initial?: Proposal }) {
   const { run } = useActivity();
+  const { live } = useSession();
+  const [failure, setFailure] = useState<string>();
   const notify = useToast();
   const [today] = useState(() => todayIso());
-  const [values, setValues] = useState<Values>({ price: "", duration: "", availableDate: "", description: "", message: "" });
+  const [values, setValues] = useState<Values>(initial
+    ? { price: (initial.price / 100).toFixed(2).replace(".", ","), duration: initial.duration, availableDate: initial.availableDate, description: initial.description, message: initial.message }
+    : { price: "", duration: "", availableDate: "", description: "", message: "" });
   const [errors, setErrors] = useState<FieldErrors<Values>>({});
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -50,12 +57,15 @@ export function ProposalForm({ opportunity, onDone }: { opportunity: Opportunity
       return;
     }
     setSaving(true);
+    setFailure(undefined);
     try {
-      await run((repo) => repo.sendProposal(result.data));
-      notify("Proposta enviada (demonstração).");
+      if (initial) await unwrap(submitProposalAction(result.data, true));
+      else await run((repo) => repo.sendProposal(result.data));
+      notify(initial ? "Proposta atualizada." : live ? "Proposta enviada." : "Proposta enviada (demonstração).");
       onDone();
     } catch (err) {
-      notify(errorMessage(err), "error");
+      if (live) setFailure(errorMessage(err));
+      else notify(errorMessage(err), "error");
       setSaving(false);
     }
   }
@@ -86,7 +96,8 @@ export function ProposalForm({ opportunity, onDone }: { opportunity: Opportunity
       <Field id="message" label={labels.message} error={errors.message} optional>
         <Textarea rows={2} maxLength={400} placeholder="Apresente-se em poucas palavras." {...bind("message")} />
       </Field>
-      <Button type="submit" size="lg" block disabled={saving}>{saving ? "Enviando…" : "Enviar proposta"}</Button>
+      {failure && <Notice tone="danger">{failure}</Notice>}
+      <Button type="submit" size="lg" block disabled={saving}>{saving ? "Enviando…" : initial ? "Salvar alterações" : "Enviar proposta"}</Button>
     </form>
   );
 }
